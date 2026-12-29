@@ -12,11 +12,19 @@ dist
 dist-ssr
 .env
 .env.local
+.env.*.local
+!.env.example
+!**/.env.example
 *.local
 .venv/
 __pycache__/
 *.pyc
 qdrant_storage/
+backend/.env
+backend/qdrant_storage/
+backend/data/raw/*.pdf
+backend/.venv/
+backend/data/bm25_corpus.json
 
 # Editor directories and files
 .vscode/*

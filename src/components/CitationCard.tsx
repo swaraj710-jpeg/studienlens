@@ -24,8 +24,9 @@ function MarginBadge({ citation, isDemo }: { citation: Citation; isDemo: boolean
 }
 
 export default function CitationCard({ citation, isDemo, active, onSelect }: CitationCardProps) {
+  const displayQuote = citation.exact_quote.replace(/\s+/g, ' ').trim();
   // Quotes can stop mid-sentence at a page break.
-  const cutOff = !/[.!?…,;:]$/.test(citation.exact_quote.trim());
+  const cutOff = !/[.!?…,;:]$/.test(displayQuote);
   const continuation = cutOff ? citation.surrounding_text.match(/\[continues on page \d+\]\s*$/)?.[0] : undefined;
 
   return (
@@ -62,8 +63,8 @@ export default function CitationCard({ citation, isDemo, active, onSelect }: Cit
           className="mt-2.5 line-clamp-3 font-serif text-[14px] leading-relaxed whitespace-pre-line text-ink"
         >
           {citation.language === 'DE'
-            ? `„${citation.exact_quote}“`
-            : `"${citation.exact_quote}"`}
+            ? `„${displayQuote}“`
+            : `"${displayQuote}"`}
           {cutOff && <span className="font-mono text-[11px] text-ink-soft"> {continuation ?? '[…]'}</span>}
         </span>
       </span>

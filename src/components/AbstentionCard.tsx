@@ -49,7 +49,9 @@ export default function AbstentionCard({
           <ShieldAlert className="mt-0.5 size-5 shrink-0 text-warn" aria-hidden="true" />
           <div>
             <p className="font-display text-[21px] leading-[1.2] font-semibold text-pretty text-warn-ink">
-              Not found in indexed documents — LLM generation skipped to prevent hallucination.
+              {response.max_rerank_score < response.threshold
+                ? 'Not found in indexed documents — LLM generation skipped to prevent hallucination.'
+                : 'Not found in indexed documents — checked top passages and abstained.'}
             </p>
             {response.limitations_note && (
               <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">{response.limitations_note}</p>

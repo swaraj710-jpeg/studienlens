@@ -383,16 +383,55 @@ interface HighlightedTextProps {
   pulseKey: number;
 }
 
+function normalizedMatch(text: string, quote: string): { start: number; end: number } | null {
+  const normalizedText = text
+    .replace(/\u00ad/g, '')
+    .replace(/-\s*\n\s*/g, '')
+    .replace(/[„“”]/g, '"');
+  const normalizedQuote = quote
+    .replace(/\u00ad/g, '')
+    .replace(/-\s*\n\s*/g, '')
+    .replace(/[„“”]/g, '"')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const chars: string[] = [];
+  const positions: number[] = [];
+  let pendingWhitespace = false;
+  for (let index = 0; index < normalizedText.length; index += 1) {
+    const char = normalizedText[index];
+    if (/\s/.test(char)) {
+      pendingWhitespace = true;
+      continue;
+    }
+    if (pendingWhitespace && chars.length > 0) {
+      chars.push(' ');
+      positions.push(index);
+    }
+    pendingWhitespace = false;
+    chars.push(char);
+    positions.push(index);
+  }
+
+  const normalized = chars.join('');
+  const matchStart = normalized.indexOf(normalizedQuote);
+  if (!normalizedQuote || matchStart < 0) return null;
+  const matchEnd = matchStart + normalizedQuote.length;
+  if (matchStart >= positions.length) return null;
+  const sourceStart = positions[matchStart];
+  const endPosition = matchEnd - 1;
+  const sourceEnd = endPosition < positions.length ? positions[endPosition] + 1 : text.length;
+  return { start: sourceStart, end: sourceEnd };
+}
+
 function HighlightedText({ citation, markRef, pulseKey }: HighlightedTextProps) {
   const { surrounding_text: text, exact_quote: quote } = citation;
-  const start = text.indexOf(quote);
-  if (start === -1) {
-    // Never highlight an approximate match: show the quote separately.
+  const match = normalizedMatch(text, quote);
+  if (!match) {
     return (
       <>
-        <mark key={pulseKey} ref={markRef} className="cite-mark">
-          {quote}
-        </mark>
+        <span className="mb-2 block font-mono text-[11px] font-semibold text-ink-soft">Matched quote</span>
+        <mark key={pulseKey} ref={markRef} className="cite-mark">{quote}</mark>
         {'\n\n'}
         {text}
       </>
@@ -400,11 +439,11 @@ function HighlightedText({ citation, markRef, pulseKey }: HighlightedTextProps) 
   }
   return (
     <>
-      {text.slice(0, start)}
+      {text.slice(0, match.start)}
       <mark key={pulseKey} ref={markRef} className="cite-mark">
-        {quote}
+        {text.slice(match.start, match.end)}
       </mark>
-      {text.slice(start + quote.length)}
+      {text.slice(match.end)}
     </>
   );
 }

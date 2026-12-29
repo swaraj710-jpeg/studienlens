@@ -239,6 +239,14 @@ interface GroundedAnswerProps {
 function GroundedAnswer({ response, documents, runtimeMode, activeChunkId, onSelect }: GroundedAnswerProps) {
   const { answer, citations, limitations_note } = response;
   const isDemo = (c: Citation) => documents.find((d) => d.doc_id === c.doc_id)?.is_demo_placeholder ?? false;
+  const citationSection = (c: Citation) => sectionName(c).trim();
+  const citationKey = (c: Citation) =>
+    JSON.stringify([c.doc_id, c.page_no, citationSection(c)]);
+  const seenCitationKeys = new Set<string>();
+  const uniqueCitations = citations.filter((citation, index) => {
+    const key = citationKey(citation);
+    return citations.findIndex((candidate) => citationKey(candidate) === key) === index;
+  });
 
   const pill = (c: Citation, key: number | string) => (
     <button
@@ -246,7 +254,7 @@ function GroundedAnswer({ response, documents, runtimeMode, activeChunkId, onSel
       type="button"
       onClick={() => onSelect(c)}
       aria-pressed={c.chunk_id === activeChunkId}
-      title={`${sectionName(c)}, ${pageLabel(c)}`}
+      title={`${citationSection(c)}, ${pageLabel(c)}`}
       className={`mx-0.5 inline-flex items-center rounded border px-1.5 py-px align-baseline font-mono text-[11.5px] font-semibold whitespace-nowrap transition-colors ${
         c.chunk_id === activeChunkId
           ? 'border-navy bg-navy text-white'
@@ -254,6 +262,9 @@ function GroundedAnswer({ response, documents, runtimeMode, activeChunkId, onSel
       }`}
     >
       {shortDocLabel(c, documents)} · p. {c.page_no}
+      {citationSection(c) && (
+        <> · {citationSection(c).match(/^§\s*\d+[A-Za-z]?/i)?.[0] ?? citationSection(c)}</>
+      )}
     </button>
   );
 
@@ -263,7 +274,13 @@ function GroundedAnswer({ response, documents, runtimeMode, activeChunkId, onSel
     for (const match of text.matchAll(/\[\[([^\]]+)\]\]|\[(\d+)\]/g)) {
       const citation = match[1] ? citations.find((c) => c.chunk_id === match[1]) : citations[Number(match[2]) - 1];
       nodes.push(text.slice(cursor, match.index));
-      if (citation) nodes.push(pill(citation, match.index));
+      if (citation) {
+        const key = citationKey(citation);
+        if (!seenCitationKeys.has(key)) {
+          seenCitationKeys.add(key);
+          nodes.push(pill(citation, match.index));
+        }
+      }
       cursor = match.index + match[0].length;
     }
     nodes.push(text.slice(cursor));
@@ -292,7 +309,7 @@ function GroundedAnswer({ response, documents, runtimeMode, activeChunkId, onSel
             </Fragment>
           );
         })}
-        {!hasMarkers && citations.length > 0 && <p>{citations.map((c) => pill(c, c.chunk_id))}</p>}
+        {!hasMarkers && uniqueCitations.length > 0 && <p>{uniqueCitations.map((c) => pill(c, c.chunk_id))}</p>}
         {limitations_note && (
           <p className="flex items-start gap-2 text-[13px] leading-relaxed text-ink-soft">
             <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />

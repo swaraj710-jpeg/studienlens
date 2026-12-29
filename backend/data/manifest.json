@@ -1,0 +1,28 @@
+[
+  {
+    "doc_id": "tu-dortmund-po-ds-2020-en",
+    "filename": "tu_dortmund_po_2020_en.pdf",
+    "title": "PO M.Sc. Data Science — English Translation (Sept 2020)",
+    "university": "TU Dortmund",
+    "doc_type": "Prüfungsordnung",
+    "version_date": "2020-09-23",
+    "language": "EN",
+    "page_count": 20,
+    "source_url": "https://statistik.tu-dortmund.de/storages/statistik/r/Downloads/Studium/Ordnungen/Pruefungs-_und_Studienordnungen/PO_MSc_DaSc_2019_en.pdf",
+    "is_demo_placeholder": false,
+    "non_binding_note": "English translation is for information purposes only; only the German version is legally binding."
+  },
+  {
+    "doc_id": "uni-kassel-po-aids-2026",
+    "filename": "uni_kassel_po_2026.pdf",
+    "title": "M.Sc. AI & Data Science — Examination Regulations",
+    "university": "University of Kassel",
+    "doc_type": "Prüfungsordnung",
+    "version_date": "2026-04-15",
+    "language": "DE",
+    "page_count": 145,
+    "source_url": "https://www.uni-kassel.de/uni/en/studium/artificial-intelligence-and-data-science-master/pruefungsordnung-und-modulhandbuch.html",
+    "is_demo_placeholder": false,
+    "non_binding_note": "Program-specific FPO only (supplements Uni Kassel's AB Bachelor/Master); verify general rules such as the grading scale, withdrawal, and illness policies in AB Bachelor/Master."
+  }
+]
