@@ -1,0 +1,214 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { askQuestion, fetchDocuments, isMockMode } from './api/askClient';
+import AnswerPane, { type Turn } from './components/AnswerPane';
+import DocumentsModal from './components/DocumentsModal';
+import FilterBar, { DEFAULT_FILTERS, type Filters } from './components/FilterBar';
+import Header from './components/Header';
+import SourcePreviewPane from './components/SourcePreviewPane';
+import type { StarterIndex } from './components/LensSheet';
+import type { Citation, DocumentRecord } from './types/rag';
+
+interface Preview {
+  docId: string;
+  page: number;
+  citation: Citation | null;
+  turnId: number | null;
+  pulseKey: number;
+}
+
+type Tab = 'answers' | 'source';
+
+const errorMessage = (err: unknown) =>
+  err instanceof TypeError
+    ? 'The API could not be reached. Check your connection.'
+    : err instanceof Error ? err.message : 'Something went wrong.';
+
+export default function App() {
+  const [documents, setDocuments] = useState<DocumentRecord[] | null>(null);
+  const [documentsError, setDocumentsError] = useState<string | null>(null);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [hoveredStarter, setHoveredStarter] = useState<StarterIndex>(null);
+  const [tab, setTab] = useState<Tab>('answers');
+  const request = useRef<AbortController | null>(null);
+  const nextId = useRef(1);
+
+  const busy = turns.some((t) => t.status === 'loading');
+
+  const loadDocuments = useCallback(async () => {
+    try {
+      const docs = await fetchDocuments();
+      setDocuments(docs);
+      setDocumentsError(null);
+    } catch (err) {
+      setDocumentsError(errorMessage(err));
+    }
+  }, []);
+
+  useEffect(() => { void loadDocuments(); }, [loadDocuments]);
+
+  const openPreview = (next: Omit<Preview, 'pulseKey'>) =>
+    setPreview((prev) => ({ ...next, pulseKey: (prev?.pulseKey ?? 0) + 1 }));
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return;
+      if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select, [contenteditable]')) return;
+      e.preventDefault();
+      setTab('answers');
+      requestAnimationFrame(() => document.getElementById('question-input')?.focus());
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const run = async (turn: Turn) => {
+    const controller = new AbortController();
+    request.current = controller;
+    const update = (patch: Partial<Turn>) =>
+      setTurns((prev) => prev.map((t) => (t.id === turn.id ? { ...t, ...patch } : t)));
+    try {
+      const { university, docType, language } = turn.filters;
+      const response = await askQuestion({
+        question: turn.question,
+        university: university || undefined,
+        doc_type: docType || undefined,
+        language: language === 'Auto' ? undefined : language,
+      }, controller.signal);
+      update({ status: 'done', response });
+      const [first] = response.citations;
+      if (response.answerable && first) {
+        // Fills the source pane without leaving the answer on mobile.
+        openPreview({ docId: first.doc_id, page: first.page_no, citation: first, turnId: turn.id });
+      } else {
+        // An earlier answer's source must not look like evidence for this one.
+        setPreview((prev) => (prev?.turnId != null ? null : prev));
+      }
+    } catch (err) {
+      if (controller.signal.aborted) return;
+      update({ status: 'error', error: errorMessage(err) });
+    }
+  };
+
+  const ask = (question: string, withFilters = filters) => {
+    if (busy) return;
+    const turn: Turn = { id: nextId.current++, question, filters: withFilters, status: 'loading' };
+    setTurns((prev) => [...prev, turn]);
+    setHoveredStarter(null);
+    setTab('answers');
+    void run(turn);
+  };
+
+  const retry = (turn: Turn, withoutFilters = false) => {
+    if (busy) return;
+    if (withoutFilters) {
+      const cleared = { ...turn.filters, university: '', docType: '' };
+      setFilters(cleared);
+      ask(turn.question, cleared);
+      return;
+    }
+    setTurns((prev) => prev.map((t) => (t.id === turn.id ? { ...t, status: 'loading', error: undefined } : t)));
+    void run(turn);
+  };
+
+  const reset = () => {
+    request.current?.abort();
+    setTurns([]);
+    setPreview(null);
+    setTab('answers');
+  };
+
+  const showSource = (next: Omit<Preview, 'pulseKey'>) => {
+    openPreview(next);
+    setTab('source');
+  };
+
+  // Citations of the answer being inspected, or of the latest one when browsing from Documents.
+  const currentTurn = turns.find((t) => t.id === preview?.turnId) ?? turns[turns.length - 1];
+  const currentCitations = (currentTurn?.response?.citations ?? []).filter((c) => c.doc_id === preview?.docId);
+
+  const changePage = (page: number) => {
+    if (!preview) return;
+    const cited = preview.citation?.page_no === page ? preview.citation : currentCitations.find((c) => c.page_no === page);
+    if (cited) openPreview({ docId: preview.docId, page, citation: cited, turnId: currentTurn.id });
+    else setPreview({ ...preview, page });
+  };
+
+  // Active only while the viewer actually shows the cited page.
+  const activeCitation = preview?.citation && preview.turnId !== null && preview.page === preview.citation.page_no
+    ? { turnId: preview.turnId, chunkId: preview.citation.chunk_id }
+    : null;
+
+  return (
+    <div className="flex h-dvh flex-col overflow-hidden desk text-ink">
+      <Header
+        documentCount={documents?.length ?? null}
+        mockMode={isMockMode}
+        canReset={turns.length > 0 || preview !== null}
+        onOpenDocuments={() => setModalOpen(true)}
+        onReset={reset}
+      />
+
+      <nav aria-label="Workspace" className="grid shrink-0 grid-cols-2 border-b border-line bg-white lg:hidden">
+        {(['answers', 'source'] as const).map((id) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setTab(id)}
+            aria-current={tab === id ? 'page' : undefined}
+            className={`border-b-2 py-2.5 text-sm font-medium ${
+              tab === id ? 'border-navy text-navy' : 'border-transparent text-ink-soft'
+            }`}
+          >
+            {id === 'answers' ? 'Answers' : 'Source'}
+          </button>
+        ))}
+      </nav>
+
+      <main className="min-h-0 flex-1 lg:grid lg:grid-cols-[54fr_46fr]">
+        <div className={`h-full min-h-0 min-w-0 flex-col ${tab === 'answers' ? 'flex' : 'hidden'} lg:flex`}>
+          <FilterBar filters={filters} onChange={setFilters} />
+          <AnswerPane
+            turns={turns}
+            documents={documents ?? []}
+            activeCitation={activeCitation}
+            busy={busy}
+            onAsk={(q) => ask(q)}
+            onHoverStarter={setHoveredStarter}
+            onOpenDocuments={() => setModalOpen(true)}
+            onRetry={retry}
+            onSelectCitation={(turnId, citation) =>
+              showSource({ docId: citation.doc_id, page: citation.page_no, citation, turnId })}
+          />
+        </div>
+        <div className={`h-full min-h-0 min-w-0 border-line lg:block lg:border-l ${tab === 'source' ? 'block' : 'hidden'}`}>
+          <SourcePreviewPane
+            document={documents?.find((d) => d.doc_id === preview?.docId) ?? null}
+            citation={preview?.citation ?? null}
+            page={preview?.page ?? 1}
+            pulseKey={preview?.pulseKey ?? 0}
+            starter={hoveredStarter}
+            citedPages={currentCitations.map((c) => c.page_no)}
+            onPageChange={changePage}
+            onOpenDocuments={() => setModalOpen(true)}
+          />
+        </div>
+      </main>
+
+      <DocumentsModal
+        open={modalOpen}
+        documents={documents ?? []}
+        error={documentsError}
+        loading={!documents && !documentsError}
+        onClose={() => setModalOpen(false)}
+        onRetry={() => { setDocumentsError(null); void loadDocuments(); }}
+        onPreview={(doc) => {
+          setModalOpen(false);
+          showSource({ docId: doc.doc_id, page: 1, citation: null, turnId: null });
+        }}
+      />
+    </div>
+  );
+}
