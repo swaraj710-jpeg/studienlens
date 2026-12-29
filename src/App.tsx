@@ -1,11 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { askQuestion, fetchDocuments, isMockMode } from './api/askClient';
+import {
+  askQuestion,
+  fetchDocuments,
+  initialRuntimeMode,
+  isLiveApiConfigured,
+  type RuntimeMode,
+} from './api/askClient';
 import AnswerPane, { type Turn } from './components/AnswerPane';
 import DocumentsModal from './components/DocumentsModal';
-import FilterBar, { DEFAULT_FILTERS, type Filters } from './components/FilterBar';
+import FilterBar from './components/FilterBar';
 import Header from './components/Header';
 import SourcePreviewPane from './components/SourcePreviewPane';
 import type { StarterIndex } from './components/LensSheet';
+import { DEFAULT_FILTERS, type Filters } from './components/filterModel';
 import type { Citation, DocumentRecord } from './types/rag';
 
 interface Preview {
@@ -32,25 +39,45 @@ export default function App() {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [hoveredStarter, setHoveredStarter] = useState<StarterIndex>(null);
   const [tab, setTab] = useState<Tab>('answers');
+  const [runtimeMode, setRuntimeMode] = useState<RuntimeMode>(initialRuntimeMode);
+  const [liveApiStatus, setLiveApiStatus] = useState<'connecting' | 'connected' | 'unavailable'>(
+    isLiveApiConfigured ? 'connecting' : 'connected',
+  );
+  const [noMatchingSource, setNoMatchingSource] = useState(false);
   const request = useRef<AbortController | null>(null);
   const nextId = useRef(1);
 
   const busy = turns.some((t) => t.status === 'loading');
 
-  const loadDocuments = useCallback(async () => {
-    try {
-      const docs = await fetchDocuments();
-      setDocuments(docs);
-      setDocumentsError(null);
-    } catch (err) {
-      setDocumentsError(errorMessage(err));
-    }
-  }, []);
+  const loadDocuments = useCallback(() => fetchDocuments(undefined, runtimeMode), [runtimeMode]);
+  const applyDocuments = useCallback((docs: DocumentRecord[]) => {
+    setDocuments(docs);
+    setDocumentsError(null);
+    if (runtimeMode === 'live') setLiveApiStatus('connected');
+  }, [runtimeMode]);
+  const reportDocumentsError = useCallback((err: unknown) => {
+    setDocumentsError(errorMessage(err));
+    if (runtimeMode === 'live') setLiveApiStatus('unavailable');
+  }, [runtimeMode]);
 
-  useEffect(() => { void loadDocuments(); }, [loadDocuments]);
+  useEffect(() => {
+    let active = true;
+    void loadDocuments().then(
+      (docs) => { if (active) applyDocuments(docs); },
+      (err: unknown) => { if (active) reportDocumentsError(err); },
+    );
+    return () => { active = false; };
+  }, [applyDocuments, loadDocuments, reportDocumentsError]);
 
-  const openPreview = (next: Omit<Preview, 'pulseKey'>) =>
+  const retryDocuments = () => {
+    setDocumentsError(null);
+    void loadDocuments().then(applyDocuments, reportDocumentsError);
+  };
+
+  const openPreview = (next: Omit<Preview, 'pulseKey'>) => {
+    setNoMatchingSource(false);
     setPreview((prev) => ({ ...next, pulseKey: (prev?.pulseKey ?? 0) + 1 }));
+  };
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -64,7 +91,7 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  const run = async (turn: Turn) => {
+  const run = async (turn: Turn, mode: RuntimeMode = runtimeMode) => {
     const controller = new AbortController();
     request.current = controller;
     const update = (patch: Partial<Turn>) =>
@@ -73,22 +100,26 @@ export default function App() {
       const { university, docType, language } = turn.filters;
       const response = await askQuestion({
         question: turn.question,
-        university: university || undefined,
-        doc_type: docType || undefined,
-        language: language === 'Auto' ? undefined : language,
-      }, controller.signal);
+        university,
+        doc_type: docType,
+        language,
+      }, controller.signal, mode);
       update({ status: 'done', response });
+      if (mode === 'live') setLiveApiStatus('connected');
       const [first] = response.citations;
       if (response.answerable && first) {
         // Fills the source pane without leaving the answer on mobile.
+        setNoMatchingSource(false);
         openPreview({ docId: first.doc_id, page: first.page_no, citation: first, turnId: turn.id });
       } else {
         // An earlier answer's source must not look like evidence for this one.
-        setPreview((prev) => (prev?.turnId != null ? null : prev));
+        setPreview(null);
+        setNoMatchingSource(true);
       }
     } catch (err) {
       if (controller.signal.aborted) return;
       update({ status: 'error', error: errorMessage(err) });
+      if (mode === 'live') setLiveApiStatus('unavailable');
     }
   };
 
@@ -96,6 +127,7 @@ export default function App() {
     if (busy) return;
     const turn: Turn = { id: nextId.current++, question, filters: withFilters, status: 'loading' };
     setTurns((prev) => [...prev, turn]);
+    setNoMatchingSource(false);
     setHoveredStarter(null);
     setTab('answers');
     void run(turn);
@@ -104,7 +136,7 @@ export default function App() {
   const retry = (turn: Turn, withoutFilters = false) => {
     if (busy) return;
     if (withoutFilters) {
-      const cleared = { ...turn.filters, university: '', docType: '' };
+      const cleared = { ...turn.filters, university: '', docType: '', language: 'Auto' as const };
       setFilters(cleared);
       ask(turn.question, cleared);
       return;
@@ -113,10 +145,19 @@ export default function App() {
     void run(turn);
   };
 
+  const retryInDemoMode = (turn: Turn) => {
+    if (busy) return;
+    setRuntimeMode('demo');
+    setLiveApiStatus('connected');
+    setTurns((prev) => prev.map((t) => (t.id === turn.id ? { ...t, status: 'loading', error: undefined } : t)));
+    void run(turn, 'demo');
+  };
+
   const reset = () => {
     request.current?.abort();
     setTurns([]);
     setPreview(null);
+    setNoMatchingSource(false);
     setTab('answers');
   };
 
@@ -145,7 +186,8 @@ export default function App() {
     <div className="flex h-dvh flex-col overflow-hidden desk text-ink">
       <Header
         documentCount={documents?.length ?? null}
-        mockMode={isMockMode}
+        runtimeMode={runtimeMode}
+        liveApiStatus={liveApiStatus}
         canReset={turns.length > 0 || preview !== null}
         onOpenDocuments={() => setModalOpen(true)}
         onReset={reset}
@@ -173,12 +215,14 @@ export default function App() {
           <AnswerPane
             turns={turns}
             documents={documents ?? []}
+            runtimeMode={runtimeMode}
             activeCitation={activeCitation}
             busy={busy}
             onAsk={(q) => ask(q)}
             onHoverStarter={setHoveredStarter}
             onOpenDocuments={() => setModalOpen(true)}
             onRetry={retry}
+            onUseDemoMode={isLiveApiConfigured && runtimeMode === 'live' ? retryInDemoMode : undefined}
             onSelectCitation={(turnId, citation) =>
               showSource({ docId: citation.doc_id, page: citation.page_no, citation, turnId })}
           />
@@ -187,6 +231,8 @@ export default function App() {
           <SourcePreviewPane
             document={documents?.find((d) => d.doc_id === preview?.docId) ?? null}
             citation={preview?.citation ?? null}
+            runtimeMode={runtimeMode}
+            noMatchingSource={noMatchingSource}
             page={preview?.page ?? 1}
             pulseKey={preview?.pulseKey ?? 0}
             starter={hoveredStarter}
@@ -203,7 +249,10 @@ export default function App() {
         error={documentsError}
         loading={!documents && !documentsError}
         onClose={() => setModalOpen(false)}
-        onRetry={() => { setDocumentsError(null); void loadDocuments(); }}
+        onRetry={retryDocuments}
+        onUseDemoMode={isLiveApiConfigured && runtimeMode === 'live'
+          ? () => { setDocumentsError(null); setRuntimeMode('demo'); }
+          : undefined}
         onPreview={(doc) => {
           setModalOpen(false);
           showSource({ docId: doc.doc_id, page: 1, citation: null, turnId: null });

@@ -10,11 +10,12 @@ interface DocumentsModalProps {
   loading: boolean;
   onClose: () => void;
   onRetry: () => void;
+  onUseDemoMode?: () => void;
   onPreview: (doc: DocumentRecord) => void;
 }
 
 export default function DocumentsModal({
-  open, documents, error, loading, onClose, onRetry, onPreview,
+  open, documents, error, loading, onClose, onRetry, onUseDemoMode, onPreview,
 }: DocumentsModalProps) {
   const ref = useRef<HTMLDialogElement>(null);
 
@@ -48,7 +49,12 @@ export default function DocumentsModal({
         {error && (
           <div role="alert" className="px-6 py-10 text-center text-sm">
             <p className="text-red-900">Could not load the documents. {error}</p>
-            <button type="button" onClick={onRetry} className="btn-outline mt-4">Try again</button>
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
+              <button type="button" onClick={onRetry} className="btn-outline">Retry</button>
+              {onUseDemoMode && (
+                <button type="button" onClick={onUseDemoMode} className="btn-outline">Use Demo Mode</button>
+              )}
+            </div>
           </div>
         )}
         {!loading && !error && documents.length === 0 && (

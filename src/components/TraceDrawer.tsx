@@ -1,9 +1,9 @@
 import { useId, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
-import { isMockMode } from '../api/askClient';
+import type { RuntimeMode } from '../api/askClient';
 import type { RagResponse } from '../types/rag';
 
-export default function TraceDrawer({ response }: { response: RagResponse }) {
+export default function TraceDrawer({ response, runtimeMode }: { response: RagResponse; runtimeMode: RuntimeMode }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const { latency_ms, threshold } = response;
@@ -69,7 +69,7 @@ export default function TraceDrawer({ response }: { response: RagResponse }) {
           </div>
           <p className="border-t border-line px-4 py-2.5 text-xs text-ink-soft sm:px-5">
             The vertical line marks the {threshold.toFixed(2)} answer threshold.
-            {isMockMode && ' Ranks and scores are simulated in demo mode.'} Sorted by rerank score.
+            {runtimeMode === 'demo' && ' Ranks and scores are simulated in demo mode.'} Sorted by rerank score.
           </p>
         </div>
       )}

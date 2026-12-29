@@ -1,14 +1,5 @@
 import { ChevronDown } from 'lucide-react';
-
-export interface Filters {
-  university: string;
-  docType: string;
-  language: 'Auto' | 'EN' | 'DE';
-}
-
-export const DEFAULT_FILTERS: Filters = { university: '', docType: '', language: 'Auto' };
-
-export const hasSourceFilter = (f: Filters) => Boolean(f.university || f.docType);
+import type { Filters } from './filterModel';
 
 const UNIVERSITIES = [
   { value: '', label: 'All universities' },

@@ -61,7 +61,9 @@ export default function CitationCard({ citation, isDemo, active, onSelect }: Cit
           lang={citation.language.toLowerCase()}
           className="mt-2.5 line-clamp-3 font-serif text-[14px] leading-relaxed whitespace-pre-line text-ink"
         >
-          „{citation.exact_quote}“
+          {citation.language === 'DE'
+            ? `„${citation.exact_quote}“`
+            : `"${citation.exact_quote}"`}
           {cutOff && <span className="font-mono text-[11px] text-ink-soft"> {continuation ?? '[…]'}</span>}
         </span>
       </span>

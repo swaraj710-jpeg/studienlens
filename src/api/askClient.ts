@@ -2,14 +2,29 @@ import { mockDocs } from '../data/mockDocs';
 import { getMockResponse } from '../data/mockResponses';
 import type { AskRequest, DocumentRecord, RagResponse } from '../types/rag';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL as string | undefined;
+const configuredApiBase = import.meta.env.VITE_API_BASE_URL?.trim();
+const API_BASE = configuredApiBase?.replace(/\/+$/, '') || undefined;
 
-/** True when no backend is configured and answers come from src/data. */
-export const isMockMode = !API_BASE;
+export type RuntimeMode = 'demo' | 'live';
+export const isLiveApiConfigured = Boolean(API_BASE);
+export const initialRuntimeMode: RuntimeMode = isLiveApiConfigured ? 'live' : 'demo';
 
 const MOCK_DELAY_MS = 600;
 
-const apiUrl = (path: string) => `${API_BASE!.replace(/\/+$/, '')}${path}`;
+const apiUrl = (path: string) => `${API_BASE}${path}`;
+
+function normalizeRequest(request: AskRequest): AskRequest {
+  const normalizeFilter = (value: string | undefined) => {
+    const normalized = value?.trim();
+    return normalized && normalized !== 'All' && normalized !== 'Auto' ? normalized : undefined;
+  };
+  return {
+    ...request,
+    university: normalizeFilter(request.university),
+    doc_type: normalizeFilter(request.doc_type),
+    language: normalizeFilter(request.language),
+  };
+}
 
 function delay(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -27,23 +42,31 @@ async function readJson<T>(res: Response): Promise<T> {
   return (await res.json()) as T;
 }
 
-export async function askQuestion(request: AskRequest, signal?: AbortSignal): Promise<RagResponse> {
-  if (isMockMode) {
+export async function askQuestion(
+  request: AskRequest,
+  signal?: AbortSignal,
+  mode: RuntimeMode = initialRuntimeMode,
+): Promise<RagResponse> {
+  const normalizedRequest = normalizeRequest(request);
+  if (mode === 'demo' || !API_BASE) {
     const start = performance.now();
     await delay(MOCK_DELAY_MS, signal);
-    const response = getMockResponse(request);
+    const response = getMockResponse(normalizedRequest);
     return { ...response, latency_ms: Math.round(performance.now() - start) };
   }
   const res = await fetch(apiUrl('/api/ask'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(request),
+    body: JSON.stringify(normalizedRequest),
     signal,
   });
   return readJson<RagResponse>(res);
 }
 
-export async function fetchDocuments(signal?: AbortSignal): Promise<DocumentRecord[]> {
-  if (isMockMode) return mockDocs;
+export async function fetchDocuments(
+  signal?: AbortSignal,
+  mode: RuntimeMode = initialRuntimeMode,
+): Promise<DocumentRecord[]> {
+  if (mode === 'demo' || !API_BASE) return mockDocs;
   return readJson<DocumentRecord[]>(await fetch(apiUrl('/api/documents'), { signal }));
 }

@@ -223,9 +223,11 @@ function buildTrace(cited: Citation[], topScore: number, question: string): Trac
     .map((c, i) => {
       // Each rank is used once per retriever; odd seeds swap positions 3 and 4 for variety.
       const swapped = seed % 2 === 1 && (i === 2 || i === 3) ? 5 - i : i;
-      const dense = i % 5 === 4 ? null : swapped + 1;
-      const sparse = i % 5 === 3 ? null : i + 1 + (seed % 3);
       const isCited = i < cited.length;
+      // Keep the failing-grade continuation's sample RRF score consistent with ranks 2 and 4 (k = 60).
+      const isFailingGradeContinuation = isCited && c.chunk_id === 'tud-po-s19-3-p15';
+      const dense = isFailingGradeContinuation ? 2 : i % 5 === 4 ? null : swapped + 1;
+      const sparse = isFailingGradeContinuation ? 4 : i % 5 === 3 ? null : i + 1 + (seed % 3);
       const score = isCited
         ? topScore - i * 0.06
         : answered

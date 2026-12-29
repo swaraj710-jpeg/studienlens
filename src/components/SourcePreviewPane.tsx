@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { ArrowLeft, ArrowUpRight, Check, ChevronLeft, ChevronRight, Copy, FlaskConical } from 'lucide-react';
-import { isMockMode } from '../api/askClient';
+import type { RuntimeMode } from '../api/askClient';
 import { mockChunks } from '../data/mockChunks';
 import { officialUrl, pageLabel, sectionName } from '../lib/format';
 import type { Citation, DocumentRecord } from '../types/rag';
@@ -17,6 +17,8 @@ import LensSheet, { type StarterIndex } from './LensSheet';
 export interface SourcePreviewPaneProps {
   document: DocumentRecord | null;
   citation: Citation | null;
+  runtimeMode: RuntimeMode;
+  noMatchingSource: boolean;
   page: number;
   /** Changes on every selection so the highlight pulse replays. */
   pulseKey: number;
@@ -31,6 +33,8 @@ export interface SourcePreviewPaneProps {
 export default function SourcePreviewPane({
   document: doc,
   citation,
+  runtimeMode,
+  noMatchingSource,
   page,
   pulseKey,
   citedPages = [],
@@ -38,6 +42,7 @@ export default function SourcePreviewPane({
   onPageChange,
   onOpenDocuments,
 }: SourcePreviewPaneProps) {
+  if (noMatchingSource) return <NoMatchingPreview />;
   const docId = citation?.doc_id ?? doc?.doc_id;
   if (!docId) return <EmptyPreview starter={starter} onOpenDocuments={onOpenDocuments} />;
 
@@ -46,6 +51,7 @@ export default function SourcePreviewPane({
   const language = citation?.language ?? doc!.language;
   const link = officialUrl(citation?.source_url ?? doc!.source_url, page);
   const isDemo = doc?.is_demo_placeholder ?? false;
+  const languageName = language === 'EN' ? 'English' : 'German';
   // Status and quote only apply while the cited page is on screen.
   const shown = citation?.page_no === page ? citation : null;
 
@@ -55,7 +61,13 @@ export default function SourcePreviewPane({
       <div className="relative shrink-0 border-b border-navy-soft/25 px-3 py-2.5 sm:px-4">
         <div className="flex items-start gap-2">
           <h2 className="min-w-0 flex-1 font-display text-[21px] leading-[1.1] font-semibold text-white">{title}</h2>
-          <span className="lang-badge">{language}</span>
+          <span
+            title={`Original document language: ${languageName} (read-only)`}
+            aria-label={`Original document language: ${languageName} (read-only)`}
+            className="cursor-default select-none border border-white/25 bg-white/10 px-2 py-1 text-xs font-medium text-white/90"
+          >
+            Source: {language}
+          </span>
         </div>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1">
@@ -102,16 +114,34 @@ export default function SourcePreviewPane({
         docId={docId}
         page={page}
         language={language}
+        runtimeMode={runtimeMode}
         citation={shown}
-        returnPage={citation && !shown ? citation.page_no : null}
+        returnPage={
+          citedPages.includes(page)
+            ? null
+            : citation?.page_no ?? citedPages[0] ?? null
+        }
         citedPages={citedPages}
         pulseKey={pulseKey}
         isDemo={isDemo}
         onPageChange={onPageChange}
       />
 
-      <p className="relative shrink-0 border-t border-navy-soft/25 bg-navy-deep/70 px-4 py-2 text-center text-xs text-navy-soft">
-        Demo preview excerpt — connect real PDF backend for full page rendering
+      {(runtimeMode === 'demo' || isDemo) && (
+        <p className="relative shrink-0 border-t border-navy-soft/25 bg-navy-deep/70 px-4 py-2 text-center text-xs text-navy-soft">
+          Demo preview excerpt — connect real PDF backend for full page rendering
+        </p>
+      )}
+    </section>
+  );
+}
+
+function NoMatchingPreview() {
+  return (
+    <section aria-label="Source preview" className="on-navy relative flex h-full flex-col items-center justify-center px-6 text-center">
+      <p className="font-display text-[24px] font-semibold text-white">No matching source for this query</p>
+      <p className="mt-2 max-w-[42ch] text-sm leading-relaxed text-navy-soft">
+        No indexed passage met the answer threshold, so there is no source page to preview.
       </p>
     </section>
   );
@@ -222,6 +252,7 @@ interface PageCanvasProps {
   docId: string;
   page: number;
   language: 'EN' | 'DE';
+  runtimeMode: RuntimeMode;
   citation: Citation | null;
   /** Set while the viewer is away from the selected citation's page. */
   returnPage: number | null;
@@ -235,6 +266,7 @@ function PageCanvas({
   docId,
   page,
   language,
+  runtimeMode,
   citation,
   returnPage,
   citedPages,
@@ -255,7 +287,7 @@ function PageCanvas({
   }, [pulseKey]);
 
   // Demo mode knows a few pages per document. With a live API only the cited page is known.
-  const known = isMockMode ? mockChunks.filter((c) => c.doc_id === docId) : citation ? [citation] : [];
+  const known = runtimeMode === 'demo' ? mockChunks.filter((c) => c.doc_id === docId) : citation ? [citation] : [];
   const sections = known
     .filter((c) => c.page_no === page)
     .filter((c, i, list) => list.findIndex((x) => x.surrounding_text === c.surrounding_text) === i);
@@ -332,10 +364,11 @@ function PageJumps({ label, pages, cited = false, onSelect }: PageJumpsProps) {
           <button
             key={p}
             type="button"
-            aria-label={`Page ${p}`}
+            aria-label={cited ? `Page ${p}, cited in this answer` : `Page ${p}`}
             onClick={() => onSelect(p)}
-            className={`btn-outline min-w-10 font-mono ${cited ? 'btn-cited' : ''}`}
+            className={`btn-outline min-w-10 font-mono ${cited ? 'border-navy text-navy shadow-[inset_0_0_0_1px_#213263]' : ''}`}
           >
+            {cited && <span className="size-1.5 rounded-full bg-navy" aria-hidden="true" />}
             {p}
           </button>
         ))}

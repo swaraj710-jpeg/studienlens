@@ -1,9 +1,11 @@
 import { Files, RotateCcw } from 'lucide-react';
+import type { RuntimeMode } from '../api/askClient';
 import { GuillocheBand } from './Guilloche';
 
 interface HeaderProps {
   documentCount: number | null;
-  mockMode: boolean;
+  runtimeMode: RuntimeMode;
+  liveApiStatus: 'connecting' | 'connected' | 'unavailable';
   canReset: boolean;
   onOpenDocuments: () => void;
   onReset: () => void;
@@ -20,7 +22,14 @@ export function LogoMark({ className = 'h-7 w-8' }: { className?: string }) {
   );
 }
 
-export default function Header({ documentCount, mockMode, canReset, onOpenDocuments, onReset }: HeaderProps) {
+export default function Header({
+  documentCount,
+  runtimeMode,
+  liveApiStatus,
+  canReset,
+  onOpenDocuments,
+  onReset,
+}: HeaderProps) {
   return (
     <header className="flex h-14 shrink-0 items-center gap-3 px-3 sm:px-5 on-navy relative overflow-hidden">
       <GuillocheBand className="absolute inset-y-0 right-0 h-full w-full max-w-4xl text-navy-soft/25" />
@@ -33,7 +42,13 @@ export default function Header({ documentCount, mockMode, canReset, onOpenDocume
 
       <span className="relative ml-2 hidden items-center gap-2 rounded-md border border-navy-soft/40 bg-navy-deep/60 px-2.5 py-1 text-xs font-medium text-navy-soft sm:inline-flex">
         <span className="size-2 rounded-full bg-verified ring-2 ring-verified/35" aria-hidden="true" />
-        {mockMode ? 'Demo Mode · Mock API Ready' : 'Live API'}
+        {runtimeMode === 'demo'
+          ? 'Demo Mode · Mock API Ready'
+          : liveApiStatus === 'connected'
+            ? 'Live API'
+            : liveApiStatus === 'connecting'
+              ? 'Live API · Connecting…'
+              : 'Live API · Unavailable'}
       </span>
 
       <div className="relative ml-auto flex items-center gap-2">

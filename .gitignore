@@ -10,7 +10,13 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+.env
+.env.local
 *.local
+.venv/
+__pycache__/
+*.pyc
+qdrant_storage/
 
 # Editor directories and files
 .vscode/*

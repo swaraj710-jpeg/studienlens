@@ -1,11 +1,12 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent, KeyboardEvent, ReactNode } from 'react';
 import { ArrowRight, ArrowUp, CircleAlert, Info } from 'lucide-react';
+import type { RuntimeMode } from '../api/askClient';
 import { pageLabel, sectionName, shortDocLabel } from '../lib/format';
 import type { Citation, DocumentRecord, RagResponse } from '../types/rag';
 import AbstentionCard from './AbstentionCard';
 import CitationCard from './CitationCard';
-import { hasSourceFilter, type Filters } from './FilterBar';
+import { hasSourceFilter, type Filters } from './filterModel';
 import { GuillocheRosette } from './Guilloche';
 import type { StarterIndex } from './LensSheet';
 import TraceDrawer from './TraceDrawer';
@@ -39,11 +40,13 @@ const STARTERS = [
 interface AnswerPaneProps {
   turns: Turn[];
   documents: DocumentRecord[];
+  runtimeMode: RuntimeMode;
   activeCitation: { turnId: number; chunkId: string } | null;
   busy: boolean;
   onAsk: (question: string) => void;
   onHoverStarter: (index: StarterIndex) => void;
   onRetry: (turn: Turn, withoutFilters?: boolean) => void;
+  onUseDemoMode?: (turn: Turn) => void;
   onSelectCitation: (turnId: number, citation: Citation) => void;
   onOpenDocuments: () => void;
 }
@@ -51,11 +54,13 @@ interface AnswerPaneProps {
 export default function AnswerPane({
   turns,
   documents,
+  runtimeMode,
   activeCitation,
   busy,
   onAsk,
   onHoverStarter,
   onRetry,
+  onUseDemoMode,
   onSelectCitation,
   onOpenDocuments,
 }: AnswerPaneProps) {
@@ -82,19 +87,26 @@ export default function AnswerPane({
                 </div>
                 {turn.status === 'loading' && <AnswerSkeleton />}
                 {turn.status === 'error' && (
-                  <ErrorCard message={turn.error} onRetry={() => onRetry(turn)} disabled={busy} />
+                  <ErrorCard
+                    message={turn.error}
+                    onRetry={() => onRetry(turn)}
+                    onUseDemoMode={onUseDemoMode ? () => onUseDemoMode(turn) : undefined}
+                    disabled={busy}
+                  />
                 )}
                 {turn.response &&
                   (turn.response.answerable ? (
                     <GroundedAnswer
                       response={turn.response}
                       documents={documents}
+                      runtimeMode={runtimeMode}
                       activeChunkId={activeCitation?.turnId === turn.id ? activeCitation.chunkId : null}
                       onSelect={(c) => onSelectCitation(turn.id, c)}
                     />
                   ) : (
                     <AbstentionCard
                       response={turn.response}
+                      runtimeMode={runtimeMode}
                       onOpenDocuments={onOpenDocuments}
                       onRetryUnfiltered={hasSourceFilter(turn.filters) && !busy ? () => onRetry(turn, true) : undefined}
                     />
@@ -183,7 +195,17 @@ function AnswerSkeleton() {
   );
 }
 
-function ErrorCard({ message, onRetry, disabled }: { message?: string; onRetry: () => void; disabled: boolean }) {
+function ErrorCard({
+  message,
+  onRetry,
+  onUseDemoMode,
+  disabled,
+}: {
+  message?: string;
+  onRetry: () => void;
+  onUseDemoMode?: () => void;
+  disabled: boolean;
+}) {
   return (
     <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 sm:p-5">
       <p className="flex items-start gap-2.5 text-sm leading-relaxed text-red-900">
@@ -192,9 +214,16 @@ function ErrorCard({ message, onRetry, disabled }: { message?: string; onRetry: 
           <strong className="font-semibold">Could not get an answer.</strong> {message}
         </span>
       </p>
-      <button type="button" onClick={onRetry} disabled={disabled} className="btn-outline mt-3">
-        Try again
-      </button>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button type="button" onClick={onRetry} disabled={disabled} className="btn-outline">
+          Retry
+        </button>
+        {onUseDemoMode && (
+          <button type="button" onClick={onUseDemoMode} disabled={disabled} className="btn-outline">
+            Use Demo Mode
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -202,11 +231,12 @@ function ErrorCard({ message, onRetry, disabled }: { message?: string; onRetry: 
 interface GroundedAnswerProps {
   response: RagResponse;
   documents: DocumentRecord[];
+  runtimeMode: RuntimeMode;
   activeChunkId: string | null;
   onSelect: (citation: Citation) => void;
 }
 
-function GroundedAnswer({ response, documents, activeChunkId, onSelect }: GroundedAnswerProps) {
+function GroundedAnswer({ response, documents, runtimeMode, activeChunkId, onSelect }: GroundedAnswerProps) {
   const { answer, citations, limitations_note } = response;
   const isDemo = (c: Citation) => documents.find((d) => d.doc_id === c.doc_id)?.is_demo_placeholder ?? false;
 
@@ -288,7 +318,7 @@ function GroundedAnswer({ response, documents, activeChunkId, onSelect }: Ground
           </div>
         </div>
       )}
-      <TraceDrawer response={response} />
+      <TraceDrawer response={response} runtimeMode={runtimeMode} />
     </section>
   );
 }

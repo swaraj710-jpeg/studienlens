@@ -48,8 +48,6 @@ const KS_S6 = `(2) Neben der fachlichen Gleichwertigkeit der Studienabschlüsse 
 
 (5) Zur Zulassung sind Sprachkenntnisse in englischer Sprache auf Niveau B2 des Gemeinsamen Europäischen Referenzrahmens nachzuweisen. […]`;
 
-const DEMO = '[Demo excerpt — placeholder text, not from an official document]';
-
 export const mockChunks: Citation[] = [
   chunk(
     'tud-po-s3-p4', TU_PO, 4, '§ 3 Zugangsvoraussetzungen (Seite 38)',
@@ -202,18 +200,14 @@ b. und mindestens die Note „gut“ nachweist und die Anforderungen gem. Abs. 2
   chunk(
     'tud-mhb-demo-p1', TU_MHB, 1, 'How to read a module description',
     'A module description typically lists the credit points, prerequisites and form of assessment for that module.',
-    `${DEMO}
-
-A module description typically lists the credit points, prerequisites and form of assessment for that module.
+    `A module description typically lists the credit points, prerequisites and form of assessment for that module.
 
 Connect the real module handbook to search individual module entries.`,
   ),
   chunk(
     'reloc-demo-p1', RELOCATION, 1, 'Step 1: Anmeldung (address registration)',
     'Book a Bürgeramt appointment early and register your address, generally within two weeks of moving in.',
-    `${DEMO}
-
-Book a Bürgeramt appointment early and register your address, generally within two weeks of moving in.
+    `Book a Bürgeramt appointment early and register your address, generally within two weeks of moving in.
 
 Typical items to bring: passport or ID, the completed registration form, and the landlord's confirmation of residence (Wohnungsgeberbestätigung).
 
@@ -222,9 +216,7 @@ Requirements vary by city. Check your local Bürgeramt website.`,
   chunk(
     'reloc-demo-p2', RELOCATION, 2, 'Step 2: The rest of your first 30 days',
     'Typical tasks after Anmeldung: confirm health insurance, complete enrolment, open a bank account and, where required, arrange a residence permit appointment.',
-    `${DEMO}
-
-Typical tasks after Anmeldung: confirm health insurance, complete enrolment, open a bank account and, where required, arrange a residence permit appointment.
+    `Typical tasks after Anmeldung: confirm health insurance, complete enrolment, open a bank account and, where required, arrange a residence permit appointment.
 
 Which steps apply depends on your nationality, visa and university.`,
   ),

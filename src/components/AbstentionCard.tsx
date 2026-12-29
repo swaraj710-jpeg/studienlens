@@ -1,4 +1,5 @@
 import { ShieldAlert } from 'lucide-react';
+import type { RuntimeMode } from '../api/askClient';
 import type { RagResponse } from '../types/rag';
 import TraceDrawer from './TraceDrawer';
 
@@ -29,12 +30,18 @@ function ScoreMeter({ score, threshold }: { score: number; threshold: number }) 
 
 interface AbstentionCardProps {
   response: RagResponse;
+  runtimeMode: RuntimeMode;
   /** Provided when source filters were active for this question. */
   onRetryUnfiltered?: () => void;
   onOpenDocuments: () => void;
 }
 
-export default function AbstentionCard({ response, onRetryUnfiltered, onOpenDocuments }: AbstentionCardProps) {
+export default function AbstentionCard({
+  response,
+  runtimeMode,
+  onRetryUnfiltered,
+  onOpenDocuments,
+}: AbstentionCardProps) {
   return (
     <section className="arrive overflow-hidden rounded-xl border-2 border-warn bg-paper">
       <div className="p-4 sm:p-5">
@@ -51,17 +58,17 @@ export default function AbstentionCard({ response, onRetryUnfiltered, onOpenDocu
         </div>
         <ScoreMeter score={response.max_rerank_score} threshold={response.threshold} />
         <div className="mt-4 flex flex-wrap gap-2">
+          <button type="button" onClick={onOpenDocuments} className="btn-outline border-navy text-navy">
+            View indexed docs
+          </button>
           {onRetryUnfiltered && (
             <button type="button" onClick={onRetryUnfiltered} className="btn-outline border-navy text-navy">
-              Reset filters and retry
+              Search all documents
             </button>
           )}
-          <button type="button" onClick={onOpenDocuments} className="btn-outline border-navy text-navy">
-            View documents
-          </button>
         </div>
       </div>
-      <TraceDrawer response={response} />
+      <TraceDrawer response={response} runtimeMode={runtimeMode} />
     </section>
   );
 }
