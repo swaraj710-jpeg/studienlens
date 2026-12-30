@@ -40,15 +40,17 @@ export default function Header({
         </h1>
       </div>
 
-      <span className="relative ml-2 hidden items-center gap-2 rounded-md border border-navy-soft/40 bg-navy-deep/60 px-2.5 py-1 text-xs font-medium text-navy-soft sm:inline-flex">
+      <span className="relative ml-1 inline-flex shrink-0 items-center gap-1 rounded-md border border-navy-soft/40 bg-navy-deep/60 px-1.5 py-1 text-[10px] font-medium text-navy-soft sm:ml-2 sm:gap-2 sm:px-2.5 sm:text-xs">
         <span className="size-2 rounded-full bg-verified ring-2 ring-verified/35" aria-hidden="true" />
         {runtimeMode === 'demo'
-          ? 'Demo Mode · Mock API Ready'
-          : liveApiStatus === 'connected'
-            ? 'Live API'
-            : liveApiStatus === 'connecting'
-              ? 'Live API · Connecting…'
-              : 'Live API · Unavailable'}
+          ? <><span className="sm:hidden">Demo</span><span className="hidden sm:inline">Demo Mode · Mock API Ready</span></>
+          : <><span className="sm:hidden">Live</span><span className="hidden sm:inline">
+            {liveApiStatus === 'connected'
+              ? 'Live API'
+              : liveApiStatus === 'connecting'
+                ? 'Live API · Connecting…'
+                : 'Live API · Unavailable'}
+          </span></>}
       </span>
 
       <div className="relative ml-auto flex items-center gap-2">
