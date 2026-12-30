@@ -7,7 +7,12 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
-load_dotenv(BACKEND_DIR / ".env")
+DATA_DIR = BACKEND_DIR / "data"
+if os.getenv("STUDIENLENS_SKIP_DOTENV") != "1":
+    load_dotenv(BACKEND_DIR / ".env")
+
+COLLECTION_NAME = os.getenv("COLLECTION_NAME", "studienlens_chunks")
+VECTOR_DISTANCE = os.getenv("VECTOR_DISTANCE", "Cosine")
 
 
 def _integer(name: str, default: int) -> int:
@@ -20,6 +25,9 @@ def _floating(name: str, default: float) -> float:
 
 @dataclass(frozen=True)
 class Settings:
+    index_mode: str = os.getenv("INDEX_MODE", "auto").strip().lower()
+    collection_name: str = COLLECTION_NAME
+    vector_distance: str = VECTOR_DISTANCE
     gemini_api_key: str = os.getenv("GEMINI_API_KEY", "")
     gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
     gemini_fallback_model: str = os.getenv(
@@ -29,9 +37,15 @@ class Settings:
     embedding_model: str = os.getenv("EMBEDDING_MODEL", "gemini-embedding-001")
     embedding_dim: int = _integer("EMBEDDING_DIM", 768)
     qdrant_path: str = os.getenv("QDRANT_PATH", "./qdrant_storage")
-    cors_origins: tuple[str, ...] = tuple(
+    allowed_origins: tuple[str, ...] = tuple(
         origin.strip()
-        for origin in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",")
+        for origin in os.getenv(
+            "ALLOWED_ORIGINS",
+            os.getenv(
+                "CORS_ORIGINS",
+                "http://localhost:5173,http://127.0.0.1:5173",
+            ),
+        ).split(",")
         if origin.strip()
     )
     abstention_threshold: float = _floating("ABSTENTION_THRESHOLD", 0.68)

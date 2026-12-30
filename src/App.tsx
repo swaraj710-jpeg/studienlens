@@ -25,10 +25,14 @@ interface Preview {
 
 type Tab = 'answers' | 'source';
 
-const errorMessage = (err: unknown) =>
-  err instanceof TypeError
+const errorMessage = (err: unknown, liveApiRequest = false) => {
+  const detail = err instanceof TypeError
     ? 'The API could not be reached. Check your connection.'
     : err instanceof Error ? err.message : 'Something went wrong.';
+  return liveApiRequest
+    ? `${detail} The backend may be waking from sleep; startup can take about a minute. Retry or use Demo Mode.`
+    : detail;
+};
 
 export default function App() {
   const [documents, setDocuments] = useState<DocumentRecord[] | null>(null);
@@ -56,7 +60,7 @@ export default function App() {
     if (runtimeMode === 'live') setLiveApiStatus('connected');
   }, [runtimeMode]);
   const reportDocumentsError = useCallback((err: unknown) => {
-    setDocumentsError(errorMessage(err));
+    setDocumentsError(errorMessage(err, runtimeMode === 'live'));
     if (runtimeMode === 'live') setLiveApiStatus('unavailable');
   }, [runtimeMode]);
 
@@ -118,7 +122,7 @@ export default function App() {
       }
     } catch (err) {
       if (controller.signal.aborted) return;
-      update({ status: 'error', error: errorMessage(err) });
+      update({ status: 'error', error: errorMessage(err, mode === 'live') });
       if (mode === 'live') setLiveApiStatus('unavailable');
     }
   };

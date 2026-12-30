@@ -61,10 +61,23 @@ Model names and defaults are in `backend/app/config.py` and
 
 ## Recorded validation snapshot
 
-The current corpus has **2 PDFs**. The calibration script defines **11 probes**.
-The reported Kassel retake match had a top-1 cosine score of **0.6829**. That is
-a retrieval score, not an accuracy percentage; a full 11-probe output table was
-not captured for this snapshot.
+The verified v1 calibration run used `ABSTENTION_THRESHOLD = 0.68` after indexing
+149 Uni Kassel chunks plus TU Dortmund's existing corpus. Sample size: 2 PDFs /
+11 probes.
+
+| label | top1_cos | top2_cos | margin | bm25 | p1/p2 | sparse | doc_id |
+| --- | ---: | ---: | ---: | ---: | :---: | :---: | --- |
+| duration | 0.7253 | 0.7188 | 0.0064 | 6.54 | 3/5 | yes | tu-dortmund-po-ds-2020-e |
+| grade_5.0 | 0.7464 | 0.7075 | 0.0389 | 5.82 | 11/12 | yes | tu-dortmund-po-ds-2020-e |
+| retakes | 0.7476 | 0.7506 | -0.0031 | 11.86 | 9/7 | yes | tu-dortmund-po-ds-2020-e |
+| thesis_time | 0.7628 | 0.7635 | -0.0006 | 10.90 | 15/15 | yes | tu-dortmund-po-ds-2020-e |
+| augsburg | 0.6473 | 0.6019 | 0.0454 | 3.21 | 4/5 | yes | tu-dortmund-po-ds-2020-e |
+| siu | 0.5922 | 0.5859 | 0.0063 | 0.00 | 137/5 | no | uni-kassel-po-aids-2026 |
+| tokyo_wx | 0.4899 | 0.4850 | 0.0049 | 0.00 | 9/13 | no | tu-dortmund-po-ds-2020-e |
+| kassel_thesis_de | 0.7181 | 0.6391 | 0.0790 | 12.86 | 10/2 | yes | uni-kassel-po-aids-2026 |
+| kassel_retake_en | 0.6829 | 0.6357 | 0.0472 | 0.00 | 3/11 | no | uni-kassel-po-aids-2026 |
+| kassel_mod_en | 0.7784 | 0.7113 | 0.0671 | 15.51 | 17/64 | yes | uni-kassel-po-aids-2026 |
+| kassel_mentoring_en | 0.7755 | 0.6966 | 0.0789 | 13.49 | 9/71 | yes | uni-kassel-po-aids-2026 |
 
 The recorded six-case live smoke run returned HTTP 200 for all six cases:
 four in-scope prompts were answerable and both out-of-scope prompts abstained.

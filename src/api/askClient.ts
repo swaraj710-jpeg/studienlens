@@ -3,15 +3,39 @@ import { getMockResponse } from '../data/mockResponses';
 import type { AskRequest, DocumentRecord, RagResponse } from '../types/rag';
 
 const configuredApiBase = import.meta.env.VITE_API_BASE_URL?.trim();
-const API_BASE = configuredApiBase?.replace(/\/+$/, '') || undefined;
+const API_BASE = configuredApiBase?.replace(/\/+$/, '')
+  || (!import.meta.env.PROD ? 'http://127.0.0.1:8000' : undefined);
 
 export type RuntimeMode = 'demo' | 'live';
 export const isLiveApiConfigured = Boolean(API_BASE);
 export const initialRuntimeMode: RuntimeMode = isLiveApiConfigured ? 'live' : 'demo';
 
 const MOCK_DELAY_MS = 600;
+const API_TIMEOUT_MS = 70_000;
 
 const apiUrl = (path: string) => `${API_BASE}${path}`;
+
+async function fetchApi(path: string, init: RequestInit = {}, signal?: AbortSignal): Promise<Response> {
+  const controller = new AbortController();
+  let timedOut = false;
+  const timeout = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, API_TIMEOUT_MS);
+  const forwardAbort = () => controller.abort(signal?.reason);
+  if (signal?.aborted) forwardAbort();
+  else signal?.addEventListener('abort', forwardAbort, { once: true });
+
+  try {
+    return await fetch(apiUrl(path), { ...init, signal: controller.signal });
+  } catch (error) {
+    if (timedOut) throw new Error('The API request timed out.');
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+    signal?.removeEventListener('abort', forwardAbort);
+  }
+}
 
 function normalizeRequest(request: AskRequest): AskRequest {
   const normalizeFilter = (value: string | undefined) => {
@@ -54,12 +78,11 @@ export async function askQuestion(
     const response = getMockResponse(normalizedRequest);
     return { ...response, latency_ms: Math.round(performance.now() - start) };
   }
-  const res = await fetch(apiUrl('/api/ask'), {
+  const res = await fetchApi('/api/ask', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(normalizedRequest),
-    signal,
-  });
+  }, signal);
   return readJson<RagResponse>(res);
 }
 
@@ -68,5 +91,5 @@ export async function fetchDocuments(
   mode: RuntimeMode = initialRuntimeMode,
 ): Promise<DocumentRecord[]> {
   if (mode === 'demo' || !API_BASE) return mockDocs;
-  return readJson<DocumentRecord[]>(await fetch(apiUrl('/api/documents'), { signal }));
+  return readJson<DocumentRecord[]>(await fetchApi('/api/documents', {}, signal));
 }

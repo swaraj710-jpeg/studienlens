@@ -11,10 +11,9 @@ from typing import Any
 import pymupdf as fitz
 from qdrant_client import QdrantClient, models
 
-from .config import MANIFEST_PATH, RAW_PDF_DIR, settings
+from .config import COLLECTION_NAME, MANIFEST_PATH, RAW_PDF_DIR, settings
 from .embeddings import create_client, embed_document_batches
 
-COLLECTION_NAME = "studienlens_chunks"
 CHUNK_SIZE = 900
 CHUNK_OVERLAP = 180
 POINT_NAMESPACE = uuid.NAMESPACE_URL
@@ -425,7 +424,7 @@ def _ensure_collection(client: QdrantClient) -> None:
             collection_name=COLLECTION_NAME,
             vectors_config=models.VectorParams(
                 size=settings.embedding_dim,
-                distance=models.Distance.COSINE,
+                distance=models.Distance(settings.vector_distance.capitalize()),
             ),
         )
 

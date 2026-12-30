@@ -94,11 +94,16 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="StudienLens API", version="1.0.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=list(settings.cors_origins),
+    allow_origins=list(settings.allowed_origins),
     allow_credentials=False,
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type"],
 )
+
+
+@app.get("/")
+def root() -> dict[str, str]:
+    return {"status": "ok", "service": "StudienLens API"}
 
 
 @app.get("/api/health")

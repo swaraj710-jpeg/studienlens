@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import gzip
 import json
 import re
 from dataclasses import dataclass
@@ -9,11 +10,11 @@ from typing import Any
 from qdrant_client import QdrantClient, models
 from rank_bm25 import BM25Okapi
 
-from .config import settings
+from .config import COLLECTION_NAME, DATA_DIR, settings
 from .embeddings import create_client, embed_texts
 
-COLLECTION_NAME = "studienlens_chunks"
 BM25_CORPUS_NAME = "bm25_corpus.json"
+SEED_INDEX_PATH = DATA_DIR / "seed_index.json.gz"
 TOKEN_PATTERN = re.compile(r"\d+(?:[.,]\d+)?|[^\W\d_]+|§", re.UNICODE)
 STOPWORDS = {
     "what", "is", "the", "in", "a", "an", "of", "to", "for", "and", "or",
@@ -67,10 +68,104 @@ class RetrievedChunk:
 
 class RetrievalEngine:
     def __init__(self) -> None:
+        if settings.index_mode not in {"auto", "local", "memory"}:
+            raise ValueError("INDEX_MODE must be one of: auto, local, memory.")
+
+        self.client: QdrantClient
+        self.storage_mode: str
+        self.corpus: list[dict[str, Any]]
+
+        if settings.index_mode == "memory":
+            self._open_seed_index()
+        elif settings.index_mode == "local":
+            self._open_local_index()
+        elif self._local_index_has_points():
+            self._open_local_index()
+        elif SEED_INDEX_PATH.is_file():
+            self._open_seed_index()
+        else:
+            self._open_local_index()
+
+        self._tokenized_corpus = [
+            tokenize(str(item.get("text", ""))) for item in self.corpus
+        ]
+        self._bm25 = (
+            BM25Okapi(self._tokenized_corpus)
+            if self._tokenized_corpus and any(self._tokenized_corpus)
+            else None
+        )
+
+    def _local_index_has_points(self) -> bool:
+        path = settings.resolved_qdrant_path
+        if not path.exists():
+            return False
+        client = QdrantClient(path=str(path))
+        try:
+            return (
+                client.collection_exists(COLLECTION_NAME)
+                and client.count(collection_name=COLLECTION_NAME, exact=True).count > 0
+            )
+        finally:
+            client.close()
+
+    def _open_local_index(self) -> None:
         settings.resolved_qdrant_path.mkdir(parents=True, exist_ok=True)
         self.client = QdrantClient(path=str(settings.resolved_qdrant_path))
+        self.storage_mode = "local"
         corpus_path = settings.resolved_qdrant_path / BM25_CORPUS_NAME
-        self.corpus: list[dict[str, Any]] = self._load_corpus(corpus_path)
+        self.corpus = self._load_corpus(corpus_path)
+
+    def _open_seed_index(self) -> None:
+        if not SEED_INDEX_PATH.is_file():
+            raise FileNotFoundError(f"Seed index bundle not found: {SEED_INDEX_PATH}")
+        with gzip.open(SEED_INDEX_PATH, "rt", encoding="utf-8") as seed_file:
+            seed = json.load(seed_file)
+
+        metadata = seed["metadata"]
+        collection_name = str(metadata["collection_name"])
+        vector_size = int(metadata["vector_size"])
+        distance = models.Distance(str(metadata["distance"]).capitalize())
+        if collection_name != COLLECTION_NAME:
+            raise ValueError(
+                f"Seed collection {collection_name!r} does not match configured "
+                f"collection {COLLECTION_NAME!r}."
+            )
+        if vector_size != settings.embedding_dim:
+            raise ValueError(
+                f"Seed vector size {vector_size} does not match EMBEDDING_DIM "
+                f"{settings.embedding_dim}."
+            )
+
+        self.client = QdrantClient(":memory:")
+        try:
+            self.client.create_collection(
+                collection_name=collection_name,
+                vectors_config=models.VectorParams(size=vector_size, distance=distance),
+            )
+            points = seed["points"]
+            if not isinstance(points, list):
+                raise ValueError("Seed index points must be a JSON array.")
+            self.corpus = []
+            batch_size = 128
+            for start in range(0, len(points), batch_size):
+                batch = points[start : start + batch_size]
+                self.client.upsert(
+                    collection_name=collection_name,
+                    points=[
+                        models.PointStruct(
+                            id=point["id"],
+                            vector=point["vector"],
+                            payload=point["payload"],
+                        )
+                        for point in batch
+                    ],
+                    wait=True,
+                )
+                self.corpus.extend(point["payload"] for point in batch)
+            self.storage_mode = "memory"
+        except Exception:
+            self.client.close()
+            raise
 
     @property
     def chunk_count(self) -> int:
@@ -198,13 +293,25 @@ class RetrievalEngine:
                 if chunk_id:
                     dense_by_id[chunk_id] = (rank, point.payload, float(point.score))
 
-        filtered_corpus = [
-            item for item in self.corpus if _matches_filters(item, filters)
-        ]
-        tokenized_corpus = [tokenize(str(item.get("text", ""))) for item in filtered_corpus]
         sparse_by_id: dict[str, tuple[int, dict[str, Any]]] = {}
-        if tokenized_corpus and any(tokenized_corpus):
-            bm25 = BM25Okapi(tokenized_corpus)
+        filtered_indices = [
+            index for index, item in enumerate(self.corpus)
+            if _matches_filters(item, filters)
+        ]
+        filtered_corpus = [self.corpus[index] for index in filtered_indices]
+        if len(filtered_indices) == len(self.corpus):
+            bm25 = self._bm25
+            tokenized_corpus = self._tokenized_corpus
+        else:
+            tokenized_corpus = [
+                self._tokenized_corpus[index] for index in filtered_indices
+            ]
+            bm25 = (
+                BM25Okapi(tokenized_corpus)
+                if tokenized_corpus and any(tokenized_corpus)
+                else None
+            )
+        if bm25 is not None:
             scores = bm25.get_scores(tokenize(query))
             ranked_indices = sorted(
                 (index for index, score in enumerate(scores) if float(score) > 0),
