@@ -3,6 +3,7 @@ import type { CSSProperties } from 'react';
 import { ArrowLeft, ArrowUpRight, Check, ChevronLeft, ChevronRight, Copy, FlaskConical } from 'lucide-react';
 import type { RuntimeMode } from '../api/askClient';
 import { mockChunks } from '../data/mockChunks';
+import { useI18n, useLocale } from '../i18n';
 import { officialUrl, pageLabel, sectionName } from '../lib/format';
 import type { Citation, DocumentRecord } from '../types/rag';
 import { GuillocheRosette } from './Guilloche';
@@ -42,6 +43,9 @@ export default function SourcePreviewPane({
   onPageChange,
   onOpenDocuments,
 }: SourcePreviewPaneProps) {
+  const t = useI18n();
+  const locale = useLocale();
+
   if (noMatchingSource) return <NoMatchingPreview />;
   const docId = citation?.doc_id ?? doc?.doc_id;
   if (!docId) return <EmptyPreview starter={starter} onOpenDocuments={onOpenDocuments} />;
@@ -51,29 +55,31 @@ export default function SourcePreviewPane({
   const language = citation?.language ?? doc!.language;
   const link = officialUrl(citation?.source_url ?? doc!.source_url, page);
   const isDemo = doc?.is_demo_placeholder ?? false;
-  const languageName = language === 'EN' ? 'English' : 'German';
+  const languageName = language === 'EN'
+    ? locale === 'de' ? 'Englisch' : 'English'
+    : locale === 'de' ? 'Deutsch' : 'German';
   // Status and quote only apply while the cited page is on screen.
   const shown = citation?.page_no === page ? citation : null;
 
   return (
-    <section aria-label="Source preview" className="on-navy relative flex h-full min-h-0 flex-col overflow-clip">
+    <section aria-label={t.source.preview} className="on-navy relative flex h-full min-h-0 flex-col overflow-clip">
       <GuillocheRosette className="absolute -right-40 -bottom-40 w-[620px] text-navy-soft/20" />
       <div className="relative shrink-0 border-b border-navy-soft/25 px-3 py-2.5 sm:px-4">
         <div className="flex items-start gap-2">
           <h2 className="min-w-0 flex-1 font-display text-[21px] leading-[1.1] font-semibold text-white">{title}</h2>
           <span
-            title={`Original document language: ${languageName} (read-only)`}
-            aria-label={`Original document language: ${languageName} (read-only)`}
+            title={t.source.originalLanguage(languageName)}
+            aria-label={t.source.originalLanguage(languageName)}
             className="cursor-default select-none border border-white/25 bg-white/10 px-2 py-1 text-xs font-medium text-white/90"
           >
-            Source: {language}
+            {t.source.source}: {language}
           </span>
         </div>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1">
             <button
               type="button"
-              aria-label="Previous page"
+              aria-label={t.source.previousPage}
               disabled={page <= 1}
               onClick={() => onPageChange(page - 1)}
               className="btn-outline w-9 px-0"
@@ -81,11 +87,11 @@ export default function SourcePreviewPane({
               <ChevronLeft className="size-4" aria-hidden="true" />
             </button>
             <span aria-live="polite" className="min-w-26 text-center text-[13px] text-navy-soft tabular-nums">
-              Page {page} of {totalPages}
+              {t.source.pageOf(page, totalPages)}
             </span>
             <button
               type="button"
-              aria-label="Next page"
+              aria-label={t.source.nextPage}
               disabled={page >= totalPages}
               onClick={() => onPageChange(page + 1)}
               className="btn-outline w-9 px-0"
@@ -101,10 +107,10 @@ export default function SourcePreviewPane({
           )}
           {link ? (
             <a href={link} target="_blank" rel="noopener noreferrer" className="btn-outline">
-              Open Official Source <ArrowUpRight className="size-4" aria-hidden="true" />
+              {t.source.openOfficialSource} <ArrowUpRight className="size-4" aria-hidden="true" />
             </a>
           ) : (
-            <span className="text-[13px] text-navy-soft">No official source</span>
+            <span className="text-[13px] text-navy-soft">{t.source.noOfficialSource}</span>
           )}
         </div>
       </div>
@@ -129,7 +135,7 @@ export default function SourcePreviewPane({
 
       {(runtimeMode === 'demo' || isDemo) && (
         <p className="relative shrink-0 border-t border-navy-soft/25 bg-navy-deep/70 px-4 py-2 text-center text-xs text-navy-soft">
-          Demo preview excerpt — connect real PDF backend for full page rendering
+          {t.source.demoPreview}
         </p>
       )}
     </section>
@@ -137,23 +143,26 @@ export default function SourcePreviewPane({
 }
 
 function NoMatchingPreview() {
+  const t = useI18n();
+
   return (
-    <section aria-label="Source preview" className="on-navy relative flex h-full flex-col items-center justify-center px-6 text-center">
-      <p className="font-display text-[24px] font-semibold text-white">No matching source for this query</p>
+    <section aria-label={t.source.preview} className="on-navy relative flex h-full flex-col items-center justify-center px-6 text-center">
+      <p className="font-display text-[24px] font-semibold text-white">{t.source.noMatchingSource}</p>
       <p className="mt-2 max-w-[42ch] text-sm leading-relaxed text-navy-soft">
-        No indexed passage met the answer threshold, so there is no source page to preview.
+        {t.source.noMatchingDetails}
       </p>
     </section>
   );
 }
 
 function VerificationPill({ verified, isDemo }: { verified: boolean; isDemo: boolean }) {
+  const t = useI18n();
   const base = 'inline-flex h-6 items-center gap-1 rounded-full px-2.5 text-xs font-semibold whitespace-nowrap';
-  if (isDemo) return <span className={`${base} bg-slate-200 text-slate-700`}>Demo excerpt</span>;
-  if (!verified) return <span className={`${base} bg-amber-100 text-warn-ink`}>Unverified</span>;
+  if (isDemo) return <span className={`${base} bg-slate-200 text-slate-700`}>{t.source.demoExcerpt}</span>;
+  if (!verified) return <span className={`${base} bg-amber-100 text-warn-ink`}>{t.source.unverified}</span>;
   return (
     <span className={`${base} bg-verified-ink text-white`}>
-      <Check className="size-3.5" strokeWidth={3} aria-hidden="true" /> Verified
+      <Check className="size-3.5" strokeWidth={3} aria-hidden="true" /> {t.source.verified}
     </span>
   );
 }
@@ -176,6 +185,7 @@ async function copyText(text: string): Promise<boolean> {
 }
 
 function CopyQuoteButton({ quote }: { quote: string }) {
+  const t = useI18n();
   const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
 
   useEffect(() => {
@@ -192,7 +202,11 @@ function CopyQuoteButton({ quote }: { quote: string }) {
       className="btn-outline min-w-29"
     >
       <Icon className="size-4" aria-hidden="true" />
-      <span aria-live="polite">{{ idle: 'Copy quote', copied: 'Copied', failed: 'Copy failed' }[status]}</span>
+      <span aria-live="polite">{{
+        idle: t.source.copyQuote,
+        copied: t.source.copied,
+        failed: t.source.copyFailed,
+      }[status]}</span>
     </button>
   );
 }
@@ -203,10 +217,11 @@ interface EmptyPreviewProps {
 }
 
 function EmptyPreview({ starter, onOpenDocuments }: EmptyPreviewProps) {
+  const t = useI18n();
   const [lensOn, setLensOn] = useState(true);
 
   return (
-    <section aria-label="Source preview" className="on-navy relative flex h-full flex-col overflow-clip">
+    <section aria-label={t.source.preview} className="on-navy relative flex h-full flex-col overflow-clip">
       <GuillocheRosette className="absolute -top-36 -left-40 w-[620px] text-navy-soft/25" />
       <div className="relative min-h-0 flex-1 overflow-hidden px-6 pt-8 sm:px-12 sm:pt-12">
         <div className="slide-out sheet-shadow mx-auto h-full max-w-[560px] overflow-hidden">
@@ -215,23 +230,23 @@ function EmptyPreview({ starter, onOpenDocuments }: EmptyPreviewProps) {
       </div>
       <div className="relative border-t border-navy-soft/25 bg-navy-deep px-6 py-6 sm:px-12">
         <div className="reveal mx-auto max-w-[560px]" style={{ '--i': 8 } as CSSProperties}>
-          <h2 className="font-display text-[28px] leading-none font-semibold text-white">No source selected</h2>
+          <h2 className="font-display text-[28px] leading-none font-semibold text-white">{t.source.noSourceSelected}</h2>
           <p className="mt-2 max-w-[52ch] text-sm leading-relaxed text-navy-soft">
-            Click a citation in an answer to see the quoted passage here, or open Documents to browse the index.
+            {t.source.noSourceDetails}
           </p>
           <div className="mt-4 flex items-center justify-between gap-3">
             <button type="button" onClick={onOpenDocuments} className="btn-outline">
-              Open Documents
+              {t.source.openDocuments}
             </button>
             <button
               type="button"
               role="switch"
               aria-checked={lensOn}
-              aria-label="Lens"
+              aria-label={t.source.lens}
               onClick={() => setLensOn((on) => !on)}
               className="inline-flex max-lg:hidden pointer-coarse:hidden h-8 items-center gap-2 px-1 font-mono text-xs text-navy-soft hover:text-white"
             >
-              Lens {lensOn ? 'On' : 'Off'}
+              {t.source.lens} {lensOn ? t.source.lensOn : t.source.lensOff}
               <span
                 className={`flex h-4 w-7 rounded-full p-0.5 transition-colors ${lensOn ? 'bg-highlight' : 'bg-navy-soft/35'}`}
                 aria-hidden="true"
@@ -274,6 +289,8 @@ function PageCanvas({
   isDemo,
   onPageChange,
 }: PageCanvasProps) {
+  const t = useI18n();
+  const locale = useLocale();
   const scrollRef = useRef<HTMLDivElement>(null);
   const markRef = useRef<HTMLElement>(null);
 
@@ -298,7 +315,7 @@ function PageCanvas({
   return (
     <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-y-auto p-3 sm:p-6">
       <div className="arrive sheet sheet-shadow relative mx-auto flex min-h-full max-w-[640px] flex-col bg-paper px-5 py-10 text-ink sm:px-10">
-        <span className="absolute top-3 right-4 font-mono text-[11px] leading-4 text-ink-soft">Preview Excerpt</span>
+        <span className="absolute top-3 right-4 font-mono text-[11px] leading-4 text-ink-soft">{t.source.previewExcerpt}</span>
         {returnPage !== null && (
           <button
             type="button"
@@ -306,13 +323,13 @@ function PageCanvas({
             className="mb-6 inline-flex items-center gap-1.5 self-start text-[13px] font-semibold text-navy underline decoration-navy-soft underline-offset-4 hover:decoration-navy"
           >
             <ArrowLeft className="size-4" aria-hidden="true" />
-            Back to cited p. {returnPage}
+            {t.source.backToCitedPage(returnPage)}
           </button>
         )}
         {isDemo && (
           <p className="mb-6 flex items-start gap-2 rounded-md bg-slate-100 px-3 py-2.5 text-[13px] leading-relaxed text-ink-soft">
             <FlaskConical className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            Demo entry. This is placeholder text, not an official document.
+            {t.source.demoEntryNotice}
           </p>
         )}
         {sections.length > 0 ? (
@@ -320,7 +337,7 @@ function PageCanvas({
             {sections.map((s) => (
               <section key={s.chunk_id}>
                 <h3 className="font-display text-[23px] leading-[1.12] font-semibold text-navy">{sectionName(s)}</h3>
-                <p className="mt-1.5 font-mono text-[11px] text-ink-soft" lang="en">{pageLabel(s)}</p>
+                <p className="mt-1.5 font-mono text-[11px] text-ink-soft" lang={locale}>{pageLabel(s, locale)}</p>
                 <div className="mt-3 font-serif text-[15px] leading-[1.75] break-words hyphens-auto whitespace-pre-line text-slate-700">
                   {citation && citation.surrounding_text === s.surrounding_text ? (
                     <HighlightedText citation={citation} markRef={markRef} pulseKey={pulseKey} />
@@ -333,11 +350,11 @@ function PageCanvas({
           </div>
         ) : (
           <div className="my-auto py-10 text-center">
-            <p className="text-sm font-medium text-ink">No excerpt loaded for page {page}</p>
-            <PageJumps label="Cited in this answer" pages={cited} cited onSelect={onPageChange} />
-            <PageJumps label="Other pages with excerpts" pages={others} onSelect={onPageChange} />
+            <p className="text-sm font-medium text-ink">{t.source.noExcerptForPage(page)}</p>
+            <PageJumps label={t.source.citedInAnswer} pages={cited} cited onSelect={onPageChange} />
+            <PageJumps label={t.source.otherPages} pages={others} onSelect={onPageChange} />
             {cited.length + others.length === 0 && (
-              <p className="mt-1.5 text-sm text-ink-soft">Open the official source to read this page.</p>
+              <p className="mt-1.5 text-sm text-ink-soft">{t.source.openSourceToRead}</p>
             )}
           </div>
         )}
@@ -355,6 +372,7 @@ interface PageJumpsProps {
 }
 
 function PageJumps({ label, pages, cited = false, onSelect }: PageJumpsProps) {
+  const t = useI18n();
   if (pages.length === 0) return null;
   return (
     <div className="mt-5">
@@ -364,7 +382,7 @@ function PageJumps({ label, pages, cited = false, onSelect }: PageJumpsProps) {
           <button
             key={p}
             type="button"
-            aria-label={cited ? `Page ${p}, cited in this answer` : `Page ${p}`}
+            aria-label={cited ? t.source.pageCitedLabel(p) : t.source.pageLabel(p)}
             onClick={() => onSelect(p)}
             className={`btn-outline min-w-10 font-mono ${cited ? 'border-navy text-navy shadow-[inset_0_0_0_1px_#213263]' : ''}`}
           >
@@ -425,12 +443,13 @@ function normalizedMatch(text: string, quote: string): { start: number; end: num
 }
 
 function HighlightedText({ citation, markRef, pulseKey }: HighlightedTextProps) {
+  const t = useI18n();
   const { surrounding_text: text, exact_quote: quote } = citation;
   const match = normalizedMatch(text, quote);
   if (!match) {
     return (
       <>
-        <span className="mb-2 block font-mono text-[11px] font-semibold text-ink-soft">Matched quote</span>
+        <span className="mb-2 block font-mono text-[11px] font-semibold text-ink-soft">{t.source.matchedQuote}</span>
         <mark key={pulseKey} ref={markRef} className="cite-mark">{quote}</mark>
         {'\n\n'}
         {text}

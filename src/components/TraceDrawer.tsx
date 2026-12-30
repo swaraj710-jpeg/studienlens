@@ -1,9 +1,11 @@
 import { useId, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import type { RuntimeMode } from '../api/askClient';
+import { useI18n } from '../i18n';
 import type { RagResponse } from '../types/rag';
 
 export default function TraceDrawer({ response, runtimeMode }: { response: RagResponse; runtimeMode: RuntimeMode }) {
+  const t = useI18n();
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const { latency_ms, threshold } = response;
@@ -19,24 +21,24 @@ export default function TraceDrawer({ response, runtimeMode }: { response: RagRe
         className="flex w-full items-center gap-2 px-4 py-3 text-left text-[13px] font-medium text-ink-soft hover:bg-navy-tint hover:text-ink sm:px-5"
       >
         <ChevronRight className={`size-4 transition-transform ${open ? 'rotate-90' : ''}`} aria-hidden="true" />
-        Retrieval trace
+        {t.trace.title}
         <span className="ml-auto font-mono text-xs font-normal">
-          {trace.length} candidates, {latency_ms} ms
+          {t.trace.candidates(trace.length, latency_ms)}
         </span>
       </button>
 
       {open && (
         <div id={panelId} className="border-t border-line">
-          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Retrieval candidates">
+          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={t.trace.region}>
             <table className="w-full min-w-[620px] text-left font-mono text-[11.5px] tabular-nums">
               <thead className="border-b border-navy text-navy">
                 <tr className="[&>th]:px-2 [&>th]:py-2 [&>th]:align-bottom [&>th]:font-medium">
-                  <th scope="col" className="pl-4! sm:pl-5!">Chunk / Doc</th>
-                  <th scope="col" className="text-right">Page</th>
-                  <th scope="col" className="text-right">Dense Rank</th>
-                  <th scope="col" className="text-right">BM25 Rank</th>
-                  <th scope="col" className="text-right">RRF Score</th>
-                  <th scope="col" className="w-36 pr-4! sm:pr-5!">Rerank Score</th>
+                  <th scope="col" className="pl-4! sm:pl-5!">{t.trace.chunkDoc}</th>
+                  <th scope="col" className="text-right">{t.trace.page}</th>
+                  <th scope="col" className="text-right">{t.trace.denseRank}</th>
+                  <th scope="col" className="text-right">{t.trace.bm25Rank}</th>
+                  <th scope="col" className="text-right">{t.trace.rrfScore}</th>
+                  <th scope="col" className="w-36 pr-4! sm:pr-5!">{t.trace.rerankScore}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-paper-line text-ink">
@@ -68,8 +70,9 @@ export default function TraceDrawer({ response, runtimeMode }: { response: RagRe
             </table>
           </div>
           <p className="border-t border-line px-4 py-2.5 text-xs text-ink-soft sm:px-5">
-            The vertical line marks the {threshold.toFixed(2)} answer threshold.
-            {runtimeMode === 'demo' && ' Ranks and scores are simulated in demo mode.'} Sorted by rerank score.
+            {t.trace.thresholdLine(threshold.toFixed(2))}
+            {runtimeMode === 'demo' && t.trace.simulated}
+            {t.trace.sorted}
           </p>
         </div>
       )}

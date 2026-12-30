@@ -10,6 +10,7 @@ import { hasSourceFilter, type Filters } from './filterModel';
 import { GuillocheRosette } from './Guilloche';
 import type { StarterIndex } from './LensSheet';
 import TraceDrawer from './TraceDrawer';
+import { formatUiError, localizeDisclaimer, useI18n, useLocale, type UiError } from '../i18n';
 
 export interface Turn {
   id: number;
@@ -17,25 +18,11 @@ export interface Turn {
   filters: Filters;
   status: 'loading' | 'done' | 'error';
   response?: RagResponse;
-  error?: string;
+  error?: UiError;
+  languageLoading?: boolean;
+  languageError?: UiError;
+  pendingLanguage?: Filters['language'];
 }
-
-const STARTERS = [
-  {
-    question: "What is the standard duration and credit load for TU Dortmund's Data Science Master?",
-    tag: 'TU Dortmund · DE',
-  },
-  {
-    question: 'What documents are required for the University of Kassel Examination Regulations overview?',
-    tag: 'Uni Kassel · DE',
-  },
-  { question: "How does the 5.0 failing grade work in TU Dortmund's PO?", tag: 'Exam Rules · DE' },
-  {
-    question: 'What is the admission cutoff rank for Universität Augsburg?',
-    tag: 'Abstention test',
-    abstains: true,
-  },
-];
 
 interface AnswerPaneProps {
   turns: Turn[];
@@ -46,6 +33,7 @@ interface AnswerPaneProps {
   onAsk: (question: string) => void;
   onHoverStarter: (index: StarterIndex) => void;
   onRetry: (turn: Turn, withoutFilters?: boolean) => void;
+  onRetryLanguage: (turn: Turn) => void;
   onUseDemoMode?: (turn: Turn) => void;
   onSelectCitation: (turnId: number, citation: Citation) => void;
   onOpenDocuments: () => void;
@@ -60,11 +48,14 @@ export default function AnswerPane({
   onAsk,
   onHoverStarter,
   onRetry,
+  onRetryLanguage,
   onUseDemoMode,
   onSelectCitation,
   onOpenDocuments,
 }: AnswerPaneProps) {
   const lastTurnRef = useRef<HTMLElement>(null);
+  const locale = useLocale();
+  const t = useI18n();
   const last = turns[turns.length - 1];
 
   useEffect(() => {
@@ -111,6 +102,27 @@ export default function AnswerPane({
                       onRetryUnfiltered={hasSourceFilter(turn.filters) && !busy ? () => onRetry(turn, true) : undefined}
                     />
                   ))}
+                {turn.languageLoading && (
+                  <p role="status" className="flex items-center gap-2 text-xs text-ink-soft">
+                    <span className="size-3 animate-spin rounded-full border-2 border-navy/20 border-t-navy" aria-hidden="true" />
+                    {t.answer.updatingLanguage}
+                  </p>
+                )}
+                {turn.languageError && (
+                  <p role="alert" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-red-800">
+                    <span>
+                      {t.answer.languageUpdateFailed} {formatUiError(turn.languageError, locale)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onRetryLanguage(turn)}
+                      disabled={busy}
+                      className="font-semibold underline underline-offset-2 disabled:opacity-50"
+                    >
+                      {t.answer.retry}
+                    </button>
+                  </p>
+                )}
               </article>
             ))}
           </div>
@@ -122,22 +134,23 @@ export default function AnswerPane({
 }
 
 function EmptyState({ onAsk, onHoverStarter }: Pick<AnswerPaneProps, 'onAsk' | 'onHoverStarter'>) {
+  const t = useI18n();
+
   return (
     <div className="relative flex min-h-full flex-col justify-center overflow-clip px-4 py-8 sm:px-10">
       <GuillocheRosette className="absolute -right-44 -bottom-52 w-[620px] text-navy/10 max-sm:hidden" />
       <div className="relative mx-auto w-full max-w-2xl">
         <h2 className="reveal sm:max-w-[13ch] font-display text-[46px] leading-[0.95] font-semibold text-navy sm:text-[68px]">
-          Find the rule, and the page it’s on
+          {t.hero.title}
         </h2>
         <p
           className="reveal mt-5 max-w-[56ch] text-[15px] leading-relaxed text-pretty text-ink-soft"
           style={{ '--i': 2 } as CSSProperties}
         >
-          Ask questions about indexed German Master's study regulations and relocation docs — every answer is verified
-          against page citations.
+          {t.hero.subtitle}
         </p>
         <div className="mt-8 border-t-2 border-navy" onPointerLeave={() => onHoverStarter(null)}>
-          {STARTERS.map(({ question, tag, abstains }, i) => (
+          {t.hero.starters.map(({ question, tag, abstains }, i) => (
             <button
               key={question}
               type="button"
@@ -171,7 +184,7 @@ function EmptyState({ onAsk, onHoverStarter }: Pick<AnswerPaneProps, 'onAsk' | '
           className="reveal mt-4 font-mono text-[11px] leading-relaxed text-ink-soft"
           style={{ '--i': 9 } as CSSProperties}
         >
-          Hybrid RRF · Exact quote check · Threshold abstention · Public PDFs only
+          {t.hero.footnote}
         </p>
       </div>
     </div>
@@ -179,9 +192,11 @@ function EmptyState({ onAsk, onHoverStarter }: Pick<AnswerPaneProps, 'onAsk' | '
 }
 
 function AnswerSkeleton() {
+  const t = useI18n();
+
   return (
     <div role="status" className="rounded-xl border border-line bg-white p-5">
-      <span className="text-[13px] text-ink-soft">Searching indexed pages…</span>
+      <span className="text-[13px] text-ink-soft">{t.answer.searching}</span>
       <div className="mt-4 animate-pulse space-y-3" aria-hidden="true">
         <div className="h-3.5 w-11/12 rounded bg-slate-200" />
         <div className="h-3.5 w-full rounded bg-slate-200" />
@@ -201,26 +216,30 @@ function ErrorCard({
   onUseDemoMode,
   disabled,
 }: {
-  message?: string;
+  message?: UiError;
   onRetry: () => void;
   onUseDemoMode?: () => void;
   disabled: boolean;
 }) {
+  const t = useI18n();
+  const locale = useLocale();
+
   return (
     <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 sm:p-5">
       <p className="flex items-start gap-2.5 text-sm leading-relaxed text-red-900">
         <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
         <span>
-          <strong className="font-semibold">Could not get an answer.</strong> {message}
+          <strong className="font-semibold">{t.answer.couldNotGetAnswer}</strong>{' '}
+          {message ? formatUiError(message, locale) : t.errors.generic}
         </span>
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" onClick={onRetry} disabled={disabled} className="btn-outline">
-          Retry
+          {t.answer.retry}
         </button>
         {onUseDemoMode && (
           <button type="button" onClick={onUseDemoMode} disabled={disabled} className="btn-outline">
-            Use Demo Mode
+            {t.answer.useDemoMode}
           </button>
         )}
       </div>
@@ -237,6 +256,8 @@ interface GroundedAnswerProps {
 }
 
 function GroundedAnswer({ response, documents, runtimeMode, activeChunkId, onSelect }: GroundedAnswerProps) {
+  const t = useI18n();
+  const locale = useLocale();
   const { answer, citations, limitations_note } = response;
   const isDemo = (c: Citation) => documents.find((d) => d.doc_id === c.doc_id)?.is_demo_placeholder ?? false;
   const citationSection = (c: Citation) => sectionName(c).trim();
@@ -254,14 +275,14 @@ function GroundedAnswer({ response, documents, runtimeMode, activeChunkId, onSel
       type="button"
       onClick={() => onSelect(c)}
       aria-pressed={c.chunk_id === activeChunkId}
-      title={`${citationSection(c)}, ${pageLabel(c)}`}
+      title={`${citationSection(c)}, ${pageLabel(c, locale)}`}
       className={`mx-0.5 inline-flex items-center rounded border px-1.5 py-px align-baseline font-mono text-[11.5px] font-semibold whitespace-nowrap transition-colors ${
         c.chunk_id === activeChunkId
           ? 'border-navy bg-navy text-white'
           : 'border-navy-soft bg-navy-tint text-navy hover:border-navy'
       }`}
     >
-      {shortDocLabel(c, documents)} · p. {c.page_no}
+      {shortDocLabel(c, documents, locale)} · {t.citation.pageShort} {c.page_no}
       {citationSection(c) && (
         <> · {citationSection(c).match(/^§\s*\d+[A-Za-z]?/i)?.[0] ?? citationSection(c)}</>
       )}
@@ -313,14 +334,14 @@ function GroundedAnswer({ response, documents, runtimeMode, activeChunkId, onSel
         {limitations_note && (
           <p className="flex items-start gap-2 text-[13px] leading-relaxed text-ink-soft">
             <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            {limitations_note}
+            {runtimeMode === 'live' ? localizeDisclaimer(limitations_note, locale) : limitations_note}
           </p>
         )}
       </div>
 
       {citations.length > 0 && (
         <div className="border-t border-paper-line bg-paper p-4 sm:p-5">
-          <h3 className="mb-3 font-display text-[22px] leading-none font-semibold text-navy">Cited passages</h3>
+          <h3 className="mb-3 font-display text-[22px] leading-none font-semibold text-navy">{t.answer.citedPassages}</h3>
           <div className="space-y-2.5">
             {citations.map((c, i) => (
               <div key={c.chunk_id} className="arrive" style={{ '--i': i + 2 } as CSSProperties}>
@@ -341,6 +362,7 @@ function GroundedAnswer({ response, documents, runtimeMode, activeChunkId, onSel
 }
 
 function Composer({ busy, onAsk }: { busy: boolean; onAsk: (q: string) => void }) {
+  const t = useI18n();
   const [value, setValue] = useState('');
   const question = value.trim();
 
@@ -368,9 +390,9 @@ function Composer({ busy, onAsk }: { busy: boolean; onAsk: (q: string) => void }
           rows={1}
           maxLength={1000}
           id="question-input"
-          aria-label="Your question"
+          aria-label={t.answer.questionLabel}
           aria-keyshortcuts="/"
-          placeholder="Ask about credits, exam duration, retake rules, or Anmeldung..."
+          placeholder={t.answer.placeholder}
           className="field-sizing-content max-h-36 min-h-9 min-w-0 flex-1 resize-none bg-transparent px-2.5 py-1.5 text-base leading-6 text-ink outline-none placeholder:text-slate-500 sm:text-[15px]"
         />
         <button
@@ -378,7 +400,7 @@ function Composer({ busy, onAsk }: { busy: boolean; onAsk: (q: string) => void }
           disabled={!question || busy}
           className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md bg-navy px-3.5 text-sm font-medium text-white transition-colors hover:bg-navy-deep disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
         >
-          Send <ArrowUp className="size-4" aria-hidden="true" />
+          {t.answer.send} <ArrowUp className="size-4" aria-hidden="true" />
         </button>
       </div>
     </form>

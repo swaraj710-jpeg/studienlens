@@ -1,12 +1,13 @@
 import { useEffect, useRef } from 'react';
 import { ArrowUpRight, X } from 'lucide-react';
 import { formatVersionDate, officialUrl } from '../lib/format';
+import { formatUiError, useI18n, useLocale, type UiError } from '../i18n';
 import type { DocumentRecord } from '../types/rag';
 
 interface DocumentsModalProps {
   open: boolean;
   documents: DocumentRecord[];
-  error: string | null;
+  error: UiError | null;
   loading: boolean;
   onClose: () => void;
   onRetry: () => void;
@@ -17,6 +18,8 @@ interface DocumentsModalProps {
 export default function DocumentsModal({
   open, documents, error, loading, onClose, onRetry, onUseDemoMode, onPreview,
 }: DocumentsModalProps) {
+  const t = useI18n();
+  const locale = useLocale();
   const ref = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -36,29 +39,29 @@ export default function DocumentsModal({
     >
       <div className="flex shrink-0 items-start justify-between gap-4 border-b-2 border-navy px-4 py-4 sm:px-6">
         <div>
-          <h2 id="documents-title" className="font-display text-[28px] leading-none font-semibold text-navy">Indexed documents</h2>
-          <p className="mt-1.5 text-sm text-ink-soft">Answers only use these sources.</p>
+          <h2 id="documents-title" className="font-display text-[28px] leading-none font-semibold text-navy">{t.documents.title}</h2>
+          <p className="mt-1.5 text-sm text-ink-soft">{t.documents.subtitle}</p>
         </div>
-        <button type="button" onClick={onClose} aria-label="Close" className="btn-outline w-9 px-0">
+        <button type="button" onClick={onClose} aria-label={t.documents.close} className="btn-outline w-9 px-0">
           <X className="size-4" aria-hidden="true" />
         </button>
       </div>
 
       <div className="min-h-0 overflow-y-auto">
-        {loading && <p role="status" className="px-6 py-10 text-center text-sm text-ink-soft">Loading documents…</p>}
+        {loading && <p role="status" className="px-6 py-10 text-center text-sm text-ink-soft">{t.documents.loading}</p>}
         {error && (
           <div role="alert" className="px-6 py-10 text-center text-sm">
-            <p className="text-red-900">Could not load the documents. {error}</p>
+            <p className="text-red-900">{t.documents.couldNotLoad} {formatUiError(error, locale)}</p>
             <div className="mt-4 flex flex-wrap justify-center gap-2">
-              <button type="button" onClick={onRetry} className="btn-outline">Retry</button>
+              <button type="button" onClick={onRetry} className="btn-outline">{t.documents.retry}</button>
               {onUseDemoMode && (
-                <button type="button" onClick={onUseDemoMode} className="btn-outline">Use Demo Mode</button>
+                <button type="button" onClick={onUseDemoMode} className="btn-outline">{t.documents.useDemoMode}</button>
               )}
             </div>
           </div>
         )}
         {!loading && !error && documents.length === 0 && (
-          <p className="px-6 py-10 text-center text-sm text-ink-soft">No documents are indexed yet.</p>
+          <p className="px-6 py-10 text-center text-sm text-ink-soft">{t.documents.noDocuments}</p>
         )}
         <ul className="divide-y divide-paper-line">
           {documents.map((doc) => {
@@ -72,20 +75,20 @@ export default function DocumentsModal({
                       <h3 className="font-display text-[20px] leading-[1.15] font-semibold text-pretty">{doc.title}</h3>
                     </div>
                     <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 text-[13px] sm:grid-cols-[repeat(4,auto)] sm:justify-start sm:gap-x-9">
-                      <Meta label="University" value={doc.university} />
-                      <Meta label="Doc type" value={doc.doc_type} />
-                      <Meta label="Version" value={doc.is_demo_placeholder ? 'Demo entry' : formatVersionDate(doc.version_date)} />
-                      <Meta label="Pages" value={doc.is_demo_placeholder ? `${doc.page_count} (demo)` : String(doc.page_count)} />
+                      <Meta label={t.documents.university} value={doc.university} />
+                      <Meta label={t.documents.docType} value={doc.doc_type} />
+                      <Meta label={t.documents.version} value={doc.is_demo_placeholder ? t.documents.demoEntry : formatVersionDate(doc.version_date, locale)} />
+                      <Meta label={t.documents.pages} value={doc.is_demo_placeholder ? t.documents.demoPages(doc.page_count) : String(doc.page_count)} />
                     </dl>
                   </div>
                   <div className="flex shrink-0 flex-wrap items-center gap-2">
-                    <button type="button" onClick={() => onPreview(doc)} className="btn-outline">Preview</button>
+                    <button type="button" onClick={() => onPreview(doc)} className="btn-outline">{t.documents.preview}</button>
                     {link ? (
                       <a href={link} target="_blank" rel="noopener noreferrer" className="btn-outline">
-                        Open Official Source <ArrowUpRight className="size-4" aria-hidden="true" />
+                        {t.documents.officialSource} <ArrowUpRight className="size-4" aria-hidden="true" />
                       </a>
                     ) : (
-                      <span className="text-[13px] text-ink-soft">No official source</span>
+                      <span className="text-[13px] text-ink-soft">{t.documents.noOfficialSource}</span>
                     )}
                   </div>
                 </div>
@@ -95,7 +98,7 @@ export default function DocumentsModal({
         </ul>
         {documents.some((d) => d.university === 'TU Dortmund') && (
           <p className="border-t border-line bg-navy-tint px-4 py-3 text-[13px] leading-relaxed text-ink-soft sm:px-6">
-            PO 2026 draft study plans for M.Sc. Data Science exist on TU Dortmund’s faculty page. They are not indexed here.
+            {t.documents.note2026}
           </p>
         )}
       </div>

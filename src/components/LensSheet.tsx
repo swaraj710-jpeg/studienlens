@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent } from 'react';
 import { chunkById } from '../data/mockChunks';
+import { useI18n, useLocale } from '../i18n';
 import { pageLabel, sectionName } from '../lib/format';
 import type { Citation } from '../types/rag';
 
@@ -86,6 +87,8 @@ interface LensSheetProps {
 
 /** Decorative sample page with a lens that rests on a clause and follows the mouse. */
 export default function LensSheet({ starter, lensOn }: LensSheetProps) {
+  const t = useI18n();
+  const locale = useLocale();
   const ref = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(ZOOM.start);
   const abstains = starter === ABSTENTION_STARTER;
@@ -155,9 +158,9 @@ export default function LensSheet({ starter, lensOn }: LensSheetProps) {
       </div>
       <div className="absolute inset-x-4 top-3 flex justify-between gap-4 font-mono text-[11px] leading-4 text-ink-soft">
         <span>
-          {sheet.source} · {pageLabel(sheet.marked)}
+          {sheet.source} · {pageLabel(sheet.marked, locale)}
         </span>
-        <span className="shrink-0">Sample Preview</span>
+        <span className="shrink-0">{t.lens.samplePreview}</span>
       </div>
       <div className="lens-view absolute inset-0 overflow-hidden bg-paper text-ink">
         <div className="lens-zoom h-full">
@@ -174,7 +177,7 @@ export default function LensSheet({ starter, lensOn }: LensSheetProps) {
         }`}
       >
         <span className="border border-warn bg-warn-tint px-3.5 py-2 font-mono text-[13px] font-semibold text-warn-ink shadow-lg">
-          Not in index · Abstention test
+          {t.lens.notInIndex}
         </span>
       </div>
     </div>

@@ -1,18 +1,8 @@
 import { ChevronDown } from 'lucide-react';
+import type { RuntimeMode } from '../api/askClient';
+import { useI18n } from '../i18n';
 import type { Filters } from './filterModel';
 
-const UNIVERSITIES = [
-  { value: '', label: 'All universities' },
-  { value: 'TU Dortmund', label: 'TU Dortmund' },
-  { value: 'University of Kassel', label: 'University of Kassel' },
-  { value: 'Relocation Checklist', label: 'Relocation Guides' },
-];
-const DOC_TYPES = [
-  { value: '', label: 'All types' },
-  { value: 'Prüfungsordnung', label: 'Prüfungsordnung' },
-  { value: 'Modulhandbuch', label: 'Modulhandbuch' },
-  { value: 'Checklist', label: 'Checklist' },
-];
 const LANGUAGES: Filters['language'][] = ['Auto', 'EN', 'DE'];
 
 interface SelectProps {
@@ -46,46 +36,67 @@ function FilterSelect({ label, value, options, onChange }: SelectProps) {
 
 interface FilterBarProps {
   filters: Filters;
+  runtimeMode: RuntimeMode;
   onChange: (filters: Filters) => void;
 }
 
-export default function FilterBar({ filters, onChange }: FilterBarProps) {
+export default function FilterBar({ filters, runtimeMode, onChange }: FilterBarProps) {
+  const t = useI18n();
+  const universities = [
+    { value: '', label: t.filters.allUniversities },
+    { value: 'TU Dortmund', label: 'TU Dortmund' },
+    { value: 'University of Kassel', label: t.filters.kassel },
+    { value: 'Relocation Checklist', label: t.filters.relocationGuides },
+  ];
+  const docTypes = [
+    { value: '', label: t.filters.allTypes },
+    { value: 'Prüfungsordnung', label: t.filters.examRegulations },
+    { value: 'Modulhandbuch', label: t.filters.moduleHandbook },
+    { value: 'Checklist', label: t.filters.checklist },
+  ];
+
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-white/80 px-3 py-2.5 sm:px-5">
       <div className="grid w-full min-w-0 grid-cols-2 gap-2 sm:flex sm:w-auto">
         <FilterSelect
-          label="University"
+          label={t.filters.university}
           value={filters.university}
-          options={UNIVERSITIES}
+          options={universities}
           onChange={(university) => onChange({ ...filters, university })}
         />
         <FilterSelect
-          label="Type"
+          label={t.filters.type}
           value={filters.docType}
-          options={DOC_TYPES}
+          options={docTypes}
           onChange={(docType) => onChange({ ...filters, docType })}
         />
       </div>
-      <fieldset className="flex h-9 items-center rounded-full border border-line bg-canvas p-0.5 sm:ml-auto">
-        <legend className="sr-only">Answer language</legend>
-        {LANGUAGES.map((lang) => (
-          <label
-            key={lang}
-            title={lang === 'Auto' ? 'Answer in the language of the question' : `Answer in ${lang === 'EN' ? 'English' : 'German'}`}
-            className="cursor-pointer rounded-full px-3 py-1.5 text-xs font-medium text-ink-soft hover:text-ink has-checked:bg-navy has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-navy"
-          >
-            <input
-              type="radio"
-              name="language"
-              value={lang}
-              checked={filters.language === lang}
-              onChange={() => onChange({ ...filters, language: lang })}
-              className="sr-only"
-            />
-            {lang}
-          </label>
-        ))}
-      </fieldset>
+      <div className="flex flex-col items-start gap-1 sm:ml-auto">
+        <fieldset className="flex h-9 items-center rounded-full border border-line bg-canvas p-0.5">
+          <legend className="sr-only">{t.filters.answerLanguage}</legend>
+          {LANGUAGES.map((lang) => (
+            <label
+              key={lang}
+              className="cursor-pointer rounded-full px-3 py-1.5 text-xs font-medium text-ink-soft hover:text-ink has-checked:bg-navy has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-navy"
+            >
+              <input
+                type="radio"
+                name="language"
+                value={lang}
+                checked={filters.language === lang}
+                onChange={() => onChange({ ...filters, language: lang })}
+                className="sr-only"
+              />
+              {lang}
+            </label>
+          ))}
+        </fieldset>
+        <p aria-live="polite" className="max-w-52 px-1 text-[10px] leading-tight text-ink-soft">
+          {runtimeMode === 'demo'
+            ? t.filters.demoLanguageHelp[filters.language]
+            : t.filters.languageHelp[filters.language]}
+        </p>
+      </div>
     </div>
   );
 }

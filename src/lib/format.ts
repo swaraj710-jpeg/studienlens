@@ -1,25 +1,25 @@
 import type { Citation, DocumentRecord } from '../types/rag';
-
-const TYPE_SHORT: Record<string, string> = {
-  Prüfungsordnung: 'PO',
-  Modulhandbuch: 'Module Handbook',
-  Checklist: '',
-};
+import { messages, type UiLocale } from '../i18n';
 
 /** Compact name for citation pills, e.g. "TU Dortmund PO". */
-export function shortDocLabel(citation: Citation, documents: DocumentRecord[]): string {
+export function shortDocLabel(citation: Citation, documents: DocumentRecord[], locale: UiLocale = 'en'): string {
   const doc = documents.find((d) => d.doc_id === citation.doc_id);
   if (!doc) {
     return citation.doc_title.length > 28 ? `${citation.doc_title.slice(0, 27)}…` : citation.doc_title;
   }
   const university = doc.university.replace(/^University of /, 'Uni ');
-  return `${university} ${TYPE_SHORT[doc.doc_type] ?? doc.doc_type}`.trim();
+  const typeShort = messages[locale].formats.docTypeShort[doc.doc_type] ?? doc.doc_type;
+  return `${university} ${typeShort}`.trim();
 }
 
-export function formatVersionDate(iso: string): string {
+export function formatVersionDate(iso: string, locale: UiLocale = 'en'): string {
   const date = new Date(`${iso}T00:00:00`);
-  if (!iso || Number.isNaN(date.getTime())) return 'Not dated';
-  return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  if (!iso || Number.isNaN(date.getTime())) return messages[locale].formats.notDated;
+  return date.toLocaleDateString(locale === 'de' ? 'de-DE' : 'en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
 }
 
 const PRINTED_PAGE = /\s*\(Seite (\d+)\)$/;
@@ -28,10 +28,13 @@ const PRINTED_PAGE = /\s*\(Seite (\d+)\)$/;
 export const sectionName = (citation: Citation) => citation.section_title.replace(PRINTED_PAGE, '');
 
 /** "PDF p. 14 · printed p. 48", or just the PDF page if the printed one is unknown or identical. */
-export function pageLabel(citation: Citation): string {
+export function pageLabel(citation: Citation, locale: UiLocale = 'en'): string {
   const printed = citation.section_title.match(PRINTED_PAGE)?.[1];
-  const pdf = `PDF p. ${citation.page_no}`;
-  return printed && Number(printed) !== citation.page_no ? `${pdf} · printed p. ${printed}` : pdf;
+  const copy = messages[locale].formats;
+  const pdf = copy.pdfPage(citation.page_no);
+  return printed && Number(printed) !== citation.page_no
+    ? `${pdf} · ${copy.printedPage(Number(printed))}`
+    : pdf;
 }
 
 /** Returns a safe external link, opening PDFs at the given page, or null if there is none. */

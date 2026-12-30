@@ -46,7 +46,7 @@ function normalizeRequest(request: AskRequest): AskRequest {
     ...request,
     university: normalizeFilter(request.university),
     doc_type: normalizeFilter(request.doc_type),
-    language: normalizeFilter(request.language),
+    language: request.language?.trim() || undefined,
   };
 }
 

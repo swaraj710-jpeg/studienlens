@@ -13,7 +13,8 @@ import Header from './components/Header';
 import SourcePreviewPane from './components/SourcePreviewPane';
 import type { StarterIndex } from './components/LensSheet';
 import { DEFAULT_FILTERS, type Filters } from './components/filterModel';
-import type { Citation, DocumentRecord } from './types/rag';
+import type { Citation, DocumentRecord, RagResponse } from './types/rag';
+import { classifyUiError, LocaleContext, messages, type UiError } from './i18n';
 
 interface Preview {
   docId: string;
@@ -25,18 +26,21 @@ interface Preview {
 
 type Tab = 'answers' | 'source';
 
-const errorMessage = (err: unknown, liveApiRequest = false) => {
-  const detail = err instanceof TypeError
-    ? 'The API could not be reached. Check your connection.'
-    : err instanceof Error ? err.message : 'Something went wrong.';
-  return liveApiRequest
-    ? `${detail} The backend may be waking from sleep; startup can take about a minute. Retry or use Demo Mode.`
-    : detail;
-};
+function responseCacheKey(turn: Turn, language: Filters['language']) {
+  return JSON.stringify([turn.id, turn.question, turn.filters.university, turn.filters.docType, language]);
+}
+
+function detectResponseLanguage(answer: string): Exclude<Filters['language'], 'Auto'> {
+  const text = answer.toLowerCase();
+  const german = (text.match(/\b(?:der|die|das|ein|eine|einer|einen|einem|eines|den|dem|des|und|ist|sind|mit|wird|werden|wurde|nicht|beträgt|regelstudienzeit|leistungspunkte)\b/g) ?? []).length
+    + (text.match(/[äöüß]/g) ?? []).length * 2;
+  const english = (text.match(/\b(?:the|and|is|are|for|with|from|this|that|in|of|to|you|your|according|normally|usually)\b/g) ?? []).length;
+  return german > english ? 'DE' : 'EN';
+}
 
 export default function App() {
   const [documents, setDocuments] = useState<DocumentRecord[] | null>(null);
-  const [documentsError, setDocumentsError] = useState<string | null>(null);
+  const [documentsError, setDocumentsError] = useState<UiError | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -49,9 +53,12 @@ export default function App() {
   );
   const [noMatchingSource, setNoMatchingSource] = useState(false);
   const request = useRef<AbortController | null>(null);
+  const responseCache = useRef(new Map<string, RagResponse>());
   const nextId = useRef(1);
+  const locale = filters.language === 'DE' ? 'de' : 'en';
+  const t = messages[locale];
 
-  const busy = turns.some((t) => t.status === 'loading');
+  const busy = turns.some((t) => t.status === 'loading' || t.languageLoading);
 
   const loadDocuments = useCallback(() => fetchDocuments(undefined, runtimeMode), [runtimeMode]);
   const applyDocuments = useCallback((docs: DocumentRecord[]) => {
@@ -60,7 +67,7 @@ export default function App() {
     if (runtimeMode === 'live') setLiveApiStatus('connected');
   }, [runtimeMode]);
   const reportDocumentsError = useCallback((err: unknown) => {
-    setDocumentsError(errorMessage(err, runtimeMode === 'live'));
+    setDocumentsError(classifyUiError(err, runtimeMode === 'live'));
     if (runtimeMode === 'live') setLiveApiStatus('unavailable');
   }, [runtimeMode]);
 
@@ -81,6 +88,17 @@ export default function App() {
   const openPreview = (next: Omit<Preview, 'pulseKey'>) => {
     setNoMatchingSource(false);
     setPreview((prev) => ({ ...next, pulseKey: (prev?.pulseKey ?? 0) + 1 }));
+  };
+
+  const showResponseSource = (turn: Turn, response: RagResponse) => {
+    const [first] = response.citations;
+    if (response.answerable && first) {
+      setNoMatchingSource(false);
+      openPreview({ docId: first.doc_id, page: first.page_no, citation: first, turnId: turn.id });
+    } else {
+      setPreview(null);
+      setNoMatchingSource(true);
+    }
   };
 
   useEffect(() => {
@@ -108,22 +126,102 @@ export default function App() {
         doc_type: docType,
         language,
       }, controller.signal, mode);
-      update({ status: 'done', response });
-      if (mode === 'live') setLiveApiStatus('connected');
-      const [first] = response.citations;
-      if (response.answerable && first) {
-        // Fills the source pane without leaving the answer on mobile.
-        setNoMatchingSource(false);
-        openPreview({ docId: first.doc_id, page: first.page_no, citation: first, turnId: turn.id });
-      } else {
-        // An earlier answer's source must not look like evidence for this one.
-        setPreview(null);
-        setNoMatchingSource(true);
+      update({
+        status: 'done',
+        response,
+        languageLoading: false,
+        languageError: undefined,
+        pendingLanguage: undefined,
+      });
+      if (mode === 'live') {
+        responseCache.current.set(responseCacheKey(turn, language), response);
+        if (language === 'Auto') {
+          responseCache.current.set(responseCacheKey(turn, detectResponseLanguage(response.answer)), response);
+        }
       }
+      if (mode === 'live') setLiveApiStatus('connected');
+      showResponseSource(turn, response);
     } catch (err) {
       if (controller.signal.aborted) return;
-      update({ status: 'error', error: errorMessage(err, mode === 'live') });
+      update({ status: 'error', error: classifyUiError(err, mode === 'live') });
       if (mode === 'live') setLiveApiStatus('unavailable');
+    }
+  };
+
+  const updateAnswerLanguage = async (turn: Turn, language: Filters['language']) => {
+    request.current?.abort();
+    const key = responseCacheKey(turn, language);
+    const cached = responseCache.current.get(key);
+    if (cached) {
+      setTurns((prev) => prev.map((item) => item.id === turn.id
+        ? {
+            ...item,
+            filters: { ...item.filters, language },
+            status: 'done',
+            response: cached,
+            languageLoading: false,
+            languageError: undefined,
+            pendingLanguage: undefined,
+          }
+        : item));
+      showResponseSource(turn, cached);
+      return;
+    }
+
+    const controller = new AbortController();
+    request.current = controller;
+    setTurns((prev) => prev.map((item) => item.id === turn.id
+      ? { ...item, languageLoading: true, languageError: undefined, pendingLanguage: language }
+      : item));
+    try {
+      const response = await askQuestion({
+        question: turn.question,
+        university: turn.filters.university,
+        doc_type: turn.filters.docType,
+        language,
+      }, controller.signal, 'live');
+      if (controller.signal.aborted) return;
+      const updatedTurn = { ...turn, filters: { ...turn.filters, language } };
+      responseCache.current.set(key, response);
+      if (language === 'Auto') {
+        responseCache.current.set(responseCacheKey(turn, detectResponseLanguage(response.answer)), response);
+      }
+      setTurns((prev) => prev.map((item) => item.id === turn.id
+        ? {
+            ...item,
+            filters: updatedTurn.filters,
+            status: 'done',
+            response,
+            languageLoading: false,
+            languageError: undefined,
+            pendingLanguage: undefined,
+          }
+        : item));
+      setLiveApiStatus('connected');
+      showResponseSource(updatedTurn, response);
+    } catch (err) {
+      if (controller.signal.aborted) return;
+      setTurns((prev) => prev.map((item) => item.id === turn.id
+        ? {
+            ...item,
+            languageLoading: false,
+            languageError: classifyUiError(err, true),
+          }
+        : item));
+      setLiveApiStatus('unavailable');
+    }
+  };
+
+  const updateFilters = (next: Filters) => {
+    setFilters(next);
+    if (next.language === filters.language) return;
+    const current = turns[turns.length - 1];
+    if (
+      runtimeMode === 'live'
+      && current?.status === 'done'
+      && current.response?.answerable
+    ) {
+      void updateAnswerLanguage(current, next.language);
     }
   };
 
@@ -159,6 +257,7 @@ export default function App() {
 
   const reset = () => {
     request.current?.abort();
+    responseCache.current.clear();
     setTurns([]);
     setPreview(null);
     setNoMatchingSource(false);
@@ -187,6 +286,7 @@ export default function App() {
     : null;
 
   return (
+    <LocaleContext.Provider value={locale}>
     <div className="flex h-dvh flex-col overflow-hidden desk text-ink">
       <Header
         documentCount={documents?.length ?? null}
@@ -197,7 +297,7 @@ export default function App() {
         onReset={reset}
       />
 
-      <nav aria-label="Workspace" className="grid shrink-0 grid-cols-2 border-b border-line bg-white lg:hidden">
+      <nav aria-label={t.nav.workspace} className="grid shrink-0 grid-cols-2 border-b border-line bg-white lg:hidden">
         {(['answers', 'source'] as const).map((id) => (
           <button
             key={id}
@@ -208,14 +308,14 @@ export default function App() {
               tab === id ? 'border-navy text-navy' : 'border-transparent text-ink-soft'
             }`}
           >
-            {id === 'answers' ? 'Answers' : 'Source'}
+            {id === 'answers' ? t.nav.answers : t.nav.source}
           </button>
         ))}
       </nav>
 
       <main className="min-h-0 flex-1 lg:grid lg:grid-cols-[54fr_46fr]">
         <div className={`h-full min-h-0 min-w-0 flex-col ${tab === 'answers' ? 'flex' : 'hidden'} lg:flex`}>
-          <FilterBar filters={filters} onChange={setFilters} />
+          <FilterBar filters={filters} runtimeMode={runtimeMode} onChange={updateFilters} />
           <AnswerPane
             turns={turns}
             documents={documents ?? []}
@@ -226,6 +326,9 @@ export default function App() {
             onHoverStarter={setHoveredStarter}
             onOpenDocuments={() => setModalOpen(true)}
             onRetry={retry}
+            onRetryLanguage={(turn) => {
+              if (turn.pendingLanguage) void updateAnswerLanguage(turn, turn.pendingLanguage);
+            }}
             onUseDemoMode={isLiveApiConfigured && runtimeMode === 'live' ? retryInDemoMode : undefined}
             onSelectCitation={(turnId, citation) =>
               showSource({ docId: citation.doc_id, page: citation.page_no, citation, turnId })}
@@ -263,5 +366,6 @@ export default function App() {
         }}
       />
     </div>
+    </LocaleContext.Provider>
   );
 }

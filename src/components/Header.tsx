@@ -1,5 +1,6 @@
 import { Files, RotateCcw } from 'lucide-react';
 import type { RuntimeMode } from '../api/askClient';
+import { useI18n } from '../i18n';
 import { GuillocheBand } from './Guilloche';
 
 interface HeaderProps {
@@ -30,6 +31,8 @@ export default function Header({
   onOpenDocuments,
   onReset,
 }: HeaderProps) {
+  const t = useI18n();
+
   return (
     <header className="flex h-14 shrink-0 items-center gap-3 px-3 sm:px-5 on-navy relative overflow-hidden">
       <GuillocheBand className="absolute inset-y-0 right-0 h-full w-full max-w-4xl text-navy-soft/25" />
@@ -43,27 +46,27 @@ export default function Header({
       <span className="relative ml-1 inline-flex shrink-0 items-center gap-1 rounded-md border border-navy-soft/40 bg-navy-deep/60 px-1.5 py-1 text-[10px] font-medium text-navy-soft sm:ml-2 sm:gap-2 sm:px-2.5 sm:text-xs">
         <span className="size-2 rounded-full bg-verified ring-2 ring-verified/35" aria-hidden="true" />
         {runtimeMode === 'demo'
-          ? <><span className="sm:hidden">Demo</span><span className="hidden sm:inline">Demo Mode · Mock API Ready</span></>
-          : <><span className="sm:hidden">Live</span><span className="hidden sm:inline">
+          ? <><span className="sm:hidden">{t.header.demoShort}</span><span className="hidden sm:inline">{t.header.demoMode}</span></>
+          : <><span className="sm:hidden">{t.header.liveShort}</span><span className="hidden sm:inline">
             {liveApiStatus === 'connected'
-              ? 'Live API'
+              ? t.header.liveApi
               : liveApiStatus === 'connecting'
-                ? 'Live API · Connecting…'
-                : 'Live API · Unavailable'}
+                ? t.header.connecting
+                : t.header.unavailable}
           </span></>}
       </span>
 
       <div className="relative ml-auto flex items-center gap-2">
         <button type="button" onClick={onOpenDocuments} className="btn-outline">
           <Files className="size-4" aria-hidden="true" />
-          Documents{documentCount !== null && ` (${documentCount})`}
+          {t.header.documents(documentCount)}
         </button>
         <button
           type="button"
           onClick={onReset}
           disabled={!canReset}
-          aria-label="Reset chat"
-          title="Reset chat"
+          aria-label={t.header.resetChat}
+          title={t.header.resetChat}
           className="btn-outline btn-reset w-9 px-0"
         >
           <RotateCcw className="size-4" aria-hidden="true" />

@@ -1,5 +1,6 @@
 import { Check, FlaskConical, TriangleAlert } from 'lucide-react';
 import { pageLabel, sectionName } from '../lib/format';
+import { useI18n, useLocale } from '../i18n';
 import type { Citation } from '../types/rag';
 
 interface CitationCardProps {
@@ -10,20 +11,23 @@ interface CitationCardProps {
 }
 
 function MarginBadge({ citation, isDemo }: { citation: Citation; isDemo: boolean }) {
+  const t = useI18n();
   const [Icon, label, tone] = isDemo
-    ? ([FlaskConical, 'Demo excerpt', 'bg-slate-100 text-ink-soft'] as const)
+    ? ([FlaskConical, t.source.demoExcerpt, 'bg-slate-100 text-ink-soft'] as const)
     : citation.verified
-      ? ([Check, 'Verified', 'bg-verified-tint text-verified-ink'] as const)
-      : ([TriangleAlert, 'Unverified', 'bg-warn-tint text-warn-ink'] as const);
+      ? ([Check, t.source.verified, 'bg-verified-tint text-verified-ink'] as const)
+      : ([TriangleAlert, t.source.unverified, 'bg-warn-tint text-warn-ink'] as const);
   return (
     <span className={`mt-auto flex w-full flex-col items-center gap-0.5 px-1 py-2 text-center text-[11px] leading-tight font-semibold ${tone}`}>
-      <Icon className={`size-4 ${label === 'Verified' ? 'text-verified' : ''}`} strokeWidth={2.5} aria-hidden="true" />
+      <Icon className={`size-4 ${citation.verified && !isDemo ? 'text-verified' : ''}`} strokeWidth={2.5} aria-hidden="true" />
       {label}
     </span>
   );
 }
 
 export default function CitationCard({ citation, isDemo, active, onSelect }: CitationCardProps) {
+  const t = useI18n();
+  const locale = useLocale();
   const displayQuote = citation.exact_quote.replace(/\s+/g, ' ').trim();
   // Quotes can stop mid-sentence at a page break.
   const cutOff = !/[.!?…,;:]$/.test(displayQuote);
@@ -45,7 +49,7 @@ export default function CitationCard({ citation, isDemo, active, onSelect }: Cit
           active ? 'border-navy bg-navy text-white' : 'border-paper-line bg-navy-tint text-navy'
         }`}
       >
-        <span className="font-mono text-xs leading-none">p.</span>
+        <span className="font-mono text-xs leading-none">{t.citation.pageShort}</span>
         <span className="mt-1 font-display text-[32px] leading-none font-semibold tabular-nums">
           {citation.page_no}
         </span>
@@ -56,7 +60,7 @@ export default function CitationCard({ citation, isDemo, active, onSelect }: Cit
         <span className="block">
           <span className="block text-[13px] leading-snug font-semibold text-ink">{citation.doc_title}</span>
           <span className="mt-0.5 block text-xs leading-snug text-ink-soft">{sectionName(citation)}</span>
-          <span className="mt-1 block font-mono text-[11px] text-ink-soft">{pageLabel(citation)}</span>
+          <span className="mt-1 block font-mono text-[11px] text-ink-soft">{pageLabel(citation, locale)}</span>
         </span>
         <span
           lang={citation.language.toLowerCase()}
