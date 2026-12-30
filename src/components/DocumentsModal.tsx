@@ -12,11 +12,10 @@ interface DocumentsModalProps {
   onClose: () => void;
   onRetry: () => void;
   onUseDemoMode?: () => void;
-  onPreview: (doc: DocumentRecord) => void;
 }
 
 export default function DocumentsModal({
-  open, documents, error, loading, onClose, onRetry, onUseDemoMode, onPreview,
+  open, documents, error, loading, onClose, onRetry, onUseDemoMode,
 }: DocumentsModalProps) {
   const t = useI18n();
   const locale = useLocale();
@@ -82,7 +81,6 @@ export default function DocumentsModal({
                     </dl>
                   </div>
                   <div className="flex shrink-0 flex-wrap items-center gap-2">
-                    <button type="button" onClick={() => onPreview(doc)} className="btn-outline">{t.documents.preview}</button>
                     {link ? (
                       <a href={link} target="_blank" rel="noopener noreferrer" className="btn-outline">
                         {t.documents.officialSource} <ArrowUpRight className="size-4" aria-hidden="true" />

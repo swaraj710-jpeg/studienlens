@@ -4,23 +4,44 @@ StudienLens is a bilingual retrieval-augmented assistant for university
 examination regulations. It grounds answers in retrieved passages, verifies
 quoted evidence against source text, and links citations to a page preview.
 
-## v1 scope
+## Live Links
 
-The indexed corpus contains two official examination-regulation PDFs:
+- **Live App (Frontend — Netlify):** https://studienlens.netlify.app
+- **Live API (Backend — Render Free Web Service):** https://studienlens.onrender.com
+- **Health Endpoint:** https://studienlens.onrender.com/api/health
+- **Repository:** https://github.com/swaraj710-jpeg/studienlens
+
+The Render Free instance spins down after 15 minutes without activity. The first
+request after idle typically takes about 50–60 seconds while the service wakes.
+
+## Verified Indexed Corpus & Stack
+
+Indexed documents (verified via `/api/health`): **2 PDFs / 238 total chunks**.
 
 | University | Document | Source language | Pages |
 | --- | --- | --- | ---: |
-| TU Dortmund | M.Sc. Data Science examination regulations, English translation (Sept 2020) | EN | 20 |
-| University of Kassel | M.Sc. AI & Data Science examination regulations (2026-04-15) | DE | 145 |
+| TU Dortmund | M.Sc. Data Science (`tu-dortmund-po-ds-2020-e`), non-binding English translation | EN | 20 |
+| University of Kassel | M.Sc. AI & Data Science (`uni-kassel-po-aids-2026`), German FPO 2026 | DE | 145 |
 
-The UI supports English and German answer output while retrieving across source
-languages. `Auto` asks the model to answer in the question's language. University
-mentions scope retrieval automatically; requests for a detected but unindexed
-university are rejected before retrieval or generation.
+**Models (from `/api/health`):** `gemini-embedding-001` for embeddings and
+`gemini-3.5-flash-lite` for generation. The abstention gate is
+`ABSTENTION_THRESHOLD = 0.68`.
+
+**Zero-cost deployment:** Netlify hosts the static frontend; the Render Free
+FastAPI backend starts `QdrantClient(":memory:")` and loads in-memory BM25 at
+startup from the committed `backend/data/seed_index.json.gz` bundle (~699 KiB /
+715,656 bytes). This requires no Qdrant Cloud, persistent disk, or credit card.
+
+Set `INDEX_MODE=memory` on Render. Set `ALLOWED_ORIGINS` to include
+`https://studienlens.netlify.app` for CORS. Hash-prefixed Netlify deploy
+permalinks are blocked unless their origin is explicitly added to
+`ALLOWED_ORIGINS`. The frontend API variable is `VITE_API_BASE_URL`; it defaults
+to `http://127.0.0.1:8000` locally and falls back to Demo Mode in production
+when unset. Never put `GEMINI_API_KEY` in a `VITE_*` variable.
 
 ## Features and RAG design
 
-- **Hybrid retrieval:** local Qdrant dense-vector search and BM25 sparse search
+- **Hybrid retrieval:** Qdrant dense-vector search and BM25 sparse search
   contribute ranks to reciprocal-rank fusion (RRF).
 - **Verified citations:** the API accepts only exact quotes found in retrieved
   chunk text (with whitespace and line-break normalization). The UI shows
@@ -46,24 +67,18 @@ university are rejected before retrieval or generation.
 - **Transient generation handling:** the primary LLM retries transient failures
   and falls back to the configured model when the primary is unavailable.
 
-## Architecture
+## Runtime Modes
 
-- **Frontend:** React, TypeScript, and Vite.
-- **API:** FastAPI.
-- **Retrieval/indexing:** local Qdrant plus a BM25 corpus. By default, both live
-  under `backend/qdrant_storage/`.
-- **Embedding model:** `gemini-embedding-001`, 768 dimensions by default.
-- **Generation models:** primary `gemini-3.5-flash-lite`; fallback
-  `gemini-3.1-flash-lite`.
+- **Hosted:** Render uses `INDEX_MODE=memory`, initializes Qdrant in memory,
+  and builds BM25 from the seed point payloads at startup.
+- **Local development:** `INDEX_MODE=auto` uses populated local
+  `backend/qdrant_storage/` and its existing BM25 corpus; set `INDEX_MODE=local`
+  to force disk mode.
+- **Frontend:** React, TypeScript, and Vite, served as a static Netlify build.
 
-Model names and defaults are in `backend/app/config.py` and
-`backend/.env.example`; environment variables can override them.
+## Calibration Results
 
-## Recorded validation snapshot
-
-The verified v1 calibration run used `ABSTENTION_THRESHOLD = 0.68` after indexing
-149 Uni Kassel chunks plus TU Dortmund's existing corpus. Sample size: 2 PDFs /
-11 probes.
+Sample size: 2 PDFs / 11 probe queries. `ABSTENTION_THRESHOLD = 0.68`.
 
 | label | top1_cos | top2_cos | margin | bm25 | p1/p2 | sparse | doc_id |
 | --- | ---: | ---: | ---: | ---: | :---: | :---: | --- |
@@ -79,23 +94,45 @@ The verified v1 calibration run used `ABSTENTION_THRESHOLD = 0.68` after indexin
 | kassel_mod_en | 0.7784 | 0.7113 | 0.0671 | 15.51 | 17/64 | yes | uni-kassel-po-aids-2026 |
 | kassel_mentoring_en | 0.7755 | 0.6966 | 0.0789 | 13.49 | 9/71 | yes | uni-kassel-po-aids-2026 |
 
-The recorded six-case live smoke run returned HTTP 200 for all six cases:
-four in-scope prompts were answerable and both out-of-scope prompts abstained.
-Health reported 2 indexed documents and 238 chunks. In the follow-up cross-
-language Kassel retake check, both `EN` and `Auto` returned answerable responses
-with score `0.682851`, six trace candidates, and a § 7 citation. The recorded
-thesis smoke answer included “24 Wochen” and cited § 10, though it did not
-literally mention “§ 10” in the answer prose.
+All 8 in-scope probes cleared `0.68` (`0.6829–0.7784`); `kassel_retake_en`
+cleared by `+0.0029`. All 3 out-of-scope probes fell below `0.68`
+(`0.4899–0.6473`).
+
+## Live Verification (v1)
+
+Three checks were run against https://studienlens.netlify.app:
+
+1. **Same-language TU Dortmund query (EN → EN PDF):** retrieved `§ 6` (PDF
+   p. 5, verified quote, 6 candidates, 2215 ms), returning the four-semester
+   duration and about 30 ECTS per semester.
+2. **Out-of-scope Universität Augsburg query:** the unindexed-university guard
+   short-circuited before retrieval (`Best match 0.00` vs `Threshold 0.68`,
+   0 candidates, 0 ms); LLM generation was skipped.
+3. **Cross-lingual compound TU Dortmund query (DE → EN PDF):** connected
+   end-to-end (6 candidates, 3587 ms) and produced a verified highlight on
+   `Appendix A`, PDF p. 20; see the limitation below.
 
 Run `python calibrate_scores.py` from `backend/` when the API is not holding the
 local Qdrant store. Run `python eval_smoke.py` from `backend/` while the API is
 running.
 
-## Known limitations
+## Known Limitations
 
-- TU Dortmund's indexed English document is a non-binding translation; the
-  German version is legally binding.
-- The Kassel FPO supplements the university-wide `AB Bachelor/Master`.
+- **Cross-lingual compound queries:** A two-part question in German against
+  the English TU Dortmund PDF surfaced `Appendix A` (p. 20) instead of `§ 6`
+  (p. 5), missed the overall duration, and reported an unclarified credit sum
+  (75 compulsory + 45 elective + 30 thesis). The English query returned `§ 6`
+  accurately, but omitted the 120 ECTS total and a separate quote chip for the
+  30-credit-per-semester clause above `§ 6`.
+- **Language toggle scope:** `DE` localizes UI chrome and sets the language for
+  new live answers; verbatim PDF quotes remain in their original language.
+  Existing message bubbles, the 2020 version disclaimer, and offline Demo Mode
+  mock answers remain in English.
+- **Source authority and cold starts:** TU Dortmund's English translation is
+  non-binding. Uni Kassel's FPO supplements its general `AB Bachelor/Master`
+  regulations. Render Free sleeps after 15 minutes idle; first-request wake-up
+  typically takes 50–60 seconds.
+- **Small evaluation set:** calibration covers 11 probes across 2 PDFs.
 - The Kassel source includes a `xx.xx.2026` date placeholder and a `PO-2027`
   appendix cover, plus known § 11 and § 9(4) drafting/numbering typos.
 - PDF text extraction can flatten the grading tables, losing their original

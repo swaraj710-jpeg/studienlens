@@ -70,7 +70,6 @@ interface Messages {
     demoEntry: string;
     pages: string;
     demoPages: (count: number) => string;
-    preview: string;
     officialSource: string;
     noOfficialSource: string;
     retry: string;
@@ -252,7 +251,6 @@ export const messages: Record<UiLocale, Messages> = {
       demoEntry: 'Demo entry',
       pages: 'Pages',
       demoPages: (count) => `${count} (demo)`,
-      preview: 'Preview',
       officialSource: 'Open official source',
       noOfficialSource: 'No official source',
       retry: 'Retry',
@@ -272,7 +270,7 @@ export const messages: Record<UiLocale, Messages> = {
       noMatchingSource: 'No matching source for this query',
       noMatchingDetails: 'No indexed passage met the answer threshold, so there is no source page to preview.',
       noSourceSelected: 'No source selected',
-      noSourceDetails: 'Select a citation in an answer to see the quoted passage here, or open Documents to browse the index.',
+      noSourceDetails: 'Ask a question and select one of its citations to see the source excerpt here. You can also open the official PDF from Documents.',
       openDocuments: 'Open Documents',
       lens: 'Lens',
       lensOn: 'On',
@@ -427,7 +425,6 @@ export const messages: Record<UiLocale, Messages> = {
       demoEntry: 'Demo-Eintrag',
       pages: 'Seiten',
       demoPages: (count) => `${count} (Demo)`,
-      preview: 'Vorschau',
       officialSource: 'Offizielle Quelle öffnen',
       noOfficialSource: 'Keine offizielle Quelle',
       retry: 'Erneut versuchen',
@@ -447,7 +444,7 @@ export const messages: Record<UiLocale, Messages> = {
       noMatchingSource: 'Keine passende Quelle für diese Frage',
       noMatchingDetails: 'Keine indexierte Textstelle erreicht den Antwort-Schwellenwert. Daher gibt es keine Quellenseite zur Vorschau.',
       noSourceSelected: 'Keine Quelle ausgewählt',
-      noSourceDetails: 'Wähle ein Zitat in einer Antwort aus, um die Textstelle hier zu sehen, oder öffne die Dokumente, um den Index zu durchsuchen.',
+      noSourceDetails: 'Stelle eine Frage und wähle eines ihrer Zitate aus, um den Quellenauszug hier zu sehen. Du kannst auch das offizielle PDF unter „Dokumente“ öffnen.',
       openDocuments: 'Dokumente öffnen',
       lens: 'Linse',
       lensOn: 'An',

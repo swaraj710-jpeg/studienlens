@@ -360,10 +360,6 @@ export default function App() {
         onUseDemoMode={isLiveApiConfigured && runtimeMode === 'live'
           ? () => { setDocumentsError(null); setRuntimeMode('demo'); }
           : undefined}
-        onPreview={(doc) => {
-          setModalOpen(false);
-          showSource({ docId: doc.doc_id, page: 1, citation: null, turnId: null });
-        }}
       />
     </div>
     </LocaleContext.Provider>
